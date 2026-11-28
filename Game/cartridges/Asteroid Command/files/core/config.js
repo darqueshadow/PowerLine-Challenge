@@ -175,18 +175,22 @@ const MENU = {
     drillMostMissedShown: 5,          // rows on the end-of-drill summary card
     drillBannerGapMs: 800,            // SHORTHAND drill: pause before the next banner
 
-    // Trainer → HINTS (ON/OFF, off until the player turns it on). In a drill,
-    // the letters of a banner that its shorthand is built from — the bracketed
-    // parts of the Hint column in shorthand.csv — are drawn in hintColor.
-    // Drills only, never in normal play; asteroid targets never get hints.
+    // Trainer → HINTS (ON/OFF, off until the player turns it on). Drills only,
+    // never in normal play. Banners and asteroids look normal; a hint shows
+    // only while the left mouse button is held AND the pointer is on the target,
+    // and goes as soon as either stops (slide off, or let go).
+    //   Banner   — the Hint column of shorthand.csv: its [bracketed] letters and
+    //              its {extra} text in hintColor. A blank Hint shows the code.
+    //   Asteroid — its base number, added to its label in hintColor.
+    // Anything whose hint was shown, even once, counts as a miss on the drill
+    // summary. revealHitPad widens the hit area on every side, in virtual units
+    // (the ribbon is SATELLITE.bannerHeight tall).
     hintsStorageKey: 'ac_drill_hints',
     hintColor: '#ff3b3b',
-    // With HINTS on, pressing and holding the mouse on a drill banner shows its
-    // code (in hintColor) until the button is let go. A banner revealed even
-    // once counts as a miss on the drill summary. revealHitPad widens the
-    // banner's hit area on every side, in virtual units (the ribbon is
-    // SATELLITE.bannerHeight tall).
     revealHitPad: 10,
+    // With HINTS on, each drill opens with this tip; it fades after drillTipMs.
+    drillTipText: 'CLICK AND HOLD A BANNER OR ASTEROID FOR A HINT',
+    drillTipMs: 4000,
 
     // Save keys this cartridge no longer uses; removed from localStorage on load.
     retiredStorageKeys: ['ac_htp_seen']
@@ -256,6 +260,12 @@ const SATELLITE = {
     altitudeMax: 200,
     driftAmplitude: 6,          // gentle vertical bob of the satellite itself
     driftSpeed: 0.9,
+    // Trainer DRILL only: the satellite wobbles up and down as it crosses, in
+    // place of the gentle bob above. The wobble stays inside altitudeMin..Max:
+    // the flight line is picked so the full swing fits, and an amplitude bigger
+    // than half the band is cut down to half the band.
+    drillWobbleAmplitude: 40,   // virtual units either side of the flight line
+    drillWobbleSpeed: 1.8,      // radians/sec (about 3.5 s per full up-and-down)
 
     // ── Scoring ──
     defaultPoints: 250,         // used when shorthand.csv omits the Points column

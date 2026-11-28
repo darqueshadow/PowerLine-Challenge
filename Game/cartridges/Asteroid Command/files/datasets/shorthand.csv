@@ -18,16 +18,16 @@ CCC,Call Cancelled by Caller,10,SSC,[C]all [C]ancelled by [C]aller
 DD,Double Dispatch,10,SSC,[D]ouble [D]ispatch
 ED,Emergency Disconnect,10,SSC,[E]mergency [D]isconnect
 GIS,Address Information for GIS,10,SSC,Address Information for [GIS]
-HOLD,Alert Status - Call being held due to vehicle count,10,SSC,
-ORNGE,Air Ambulance Notified,10,SSC,
+HOLD,Alert Status - Call being held due to vehicle count,10,SSC,Alert Status - Call being [held] {(HOLD)} due to vehicle count
+ORNGE,Air Ambulance Notified,10,SSC,Air Ambulance Notified {aka ORNGE notified}
 PDW,Crew to stage and wait for PD,10,LSA,Crew to stage and [w]ait for [PD]
 PS,Paramedic Supervisor Notified,10,SSC,[P]aramedic [S]upervisor Notified
 PSR,Paramedic Supervisor responding to call,10,SSC,[P]aramedic [S]upervisor [r]esponding to call
 RC,Road Closure,10,SSC,[R]oad [C]losure
 RHP,Call from Registered Health Professional (Dr's or NH),10,SSC,Call from [R]egistered [H]ealth [P]rofessional (Dr's or NH)
 UD,Urgent Disconnect,10,SSC,[U]rgent [D]isconnect
-RNE,Patient assessed/treated & referred,10,SSC,
-DNE,Patient assessed/treated & discharged,10,SSC,
+RNE,Patient assessed/treated & referred,10,SSC,Patient assessed/treated & [r]eferred {Non-Emergent}
+DNE,Patient assessed/treated & discharged,10,SSC,Patient assessed/treated & [d]ischarged {Non-Emergent}
 LAM0,Los Angeles Motor Scale - 0,3,SSC,[L]os [A]ngeles [M]otor Scale - [0]
 LAM1,Los Angeles Motor Scale - 1,4,SSC,[L]os [A]ngeles [M]otor Scale - [1]
 LAM2,Los Angeles Motor Scale - 2,5,SSC,[L]os [A]ngeles [M]otor Scale - [2]

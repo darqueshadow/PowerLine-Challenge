@@ -84,8 +84,10 @@ function parseScoringCSV(text) {
 // optional too — the CAD list stores bare codes ("PDN"), and it is normalised in here.
 //   Audience — only SSC rows load; a blank (or no column) counts as SSC.
 //   Hint     — the expansion with [brackets] round the letters or words each
-//              code letter comes from: "[Police] have been [n]otified". Drawn in
-//              red on drill banners when the Trainer's HINTS is on.
+//              code letter comes from: "[Police] have been [n]otified", plus
+//              optional {extra} text that is not in the expansion at all:
+//              "...& [r]eferred {Non-Emergent}". Shown, in red, only while a
+//              drill banner is held with the Trainer's HINTS on.
 function parseShorthandRows(text) {
     if (!text) return [];
     const rows = parseCSV(text);
@@ -110,29 +112,52 @@ function parseShorthandRows(text) {
             points: hasPoints
                 ? (parseInt(r['Points'], 10) || SATELLITE.defaultPoints)
                 : SATELLITE.defaultPoints,
-            hintMask: parseShorthandHint(r['Hint'], banner, code)
+            hint: parseShorthandHint(r['Hint'], banner, code)
         };
     }).filter(s => s.banner && s.code.length > 1);
 }
 
-// Hint text → one true/false per banner character (true = inside brackets).
-// Returns null — banner drawn normally — when the hint is blank, has no
-// brackets, has unbalanced or nested brackets, or doesn't spell the banner
-// (letter case aside) once the brackets are taken out.
+// Hint column → { text, red } or null.
+//   text — what a held drill banner shows: the Hint with its [ ] and { } marks
+//          taken out (so {extra} text is included).
+//   red  — one true/false per character of text: true inside [ ] or { }.
+// A Hint is valid when, with the brackets taken out and each { } part removed
+// (with one space next to it), it matches the Expanded text exactly.
+// Returns null — the held banner shows its code instead — when the Hint is
+// blank or has no marks; a broken Hint (unbalanced or nested marks, or not
+// matching Expanded) is also ignored, with a console warning.
 function parseShorthandHint(hint, banner, code) {
     hint = (hint || '').trim();
-    if (!hint || hint.indexOf('[') === -1) return null;
-    const mask = [];
-    let open = false, text = '';
+    if (!hint || !/[\[\]{}]/.test(hint)) return null;
+    const red = [];
+    let text = '', plain = '';
+    let inBracket = false, inBrace = false, skipSpace = false;
     for (const ch of hint) {
-        if (ch === '[') { if (open) return warnHint(code, 'nested ['); open = true; continue; }
-        if (ch === ']') { if (!open) return warnHint(code, 'stray ]'); open = false; continue; }
+        if (ch === '[' || ch === '{') {
+            if (inBracket || inBrace) return warnHint(code, `nested ${ch}`);
+            if (ch === '{') {
+                // The extra goes with the space before it, or after it at the start.
+                if (plain.endsWith(' ')) plain = plain.slice(0, -1);
+                else if (plain === '') skipSpace = true;
+                inBrace = true;
+            } else {
+                inBracket = true;
+            }
+            continue;
+        }
+        if (ch === ']') { if (!inBracket) return warnHint(code, 'stray ]'); inBracket = false; continue; }
+        if (ch === '}') { if (!inBrace) return warnHint(code, 'stray }'); inBrace = false; continue; }
         text += ch;
-        mask.push(open);
+        red.push(inBracket || inBrace);
+        if (inBrace) continue;
+        if (skipSpace && ch === ' ') { skipSpace = false; continue; }
+        skipSpace = false;
+        plain += ch;
     }
-    if (open) return warnHint(code, 'unclosed [');
-    if (text.toUpperCase() !== banner.toUpperCase()) return warnHint(code, 'does not match the Expanded text');
-    return mask;
+    if (inBracket) return warnHint(code, 'unclosed [');
+    if (inBrace) return warnHint(code, 'unclosed {');
+    if (plain !== banner) return warnHint(code, 'does not match the Expanded text');
+    return { text, red };
 }
 function warnHint(code, why) {
     console.warn(`shorthand.csv: Hint for ${code} ignored (${why})`);
@@ -389,15 +414,15 @@ function loadFallbackData() {
         ["DD",    "Double Dispatch", 10, "[D]ouble [D]ispatch"],
         ["ED",    "Emergency Disconnect", 10, "[E]mergency [D]isconnect"],
         ["GIS",   "Address Information for GIS", 10, "Address Information for [GIS]"],
-        ["HOLD",  "Alert Status - Call being held due to vehicle count", 10, ""],
-        ["ORNGE", "Air Ambulance Notified", 10, ""],
+        ["HOLD",  "Alert Status - Call being held due to vehicle count", 10, "Alert Status - Call being [held] {(HOLD)} due to vehicle count"],
+        ["ORNGE", "Air Ambulance Notified", 10, "Air Ambulance Notified {aka ORNGE notified}"],
         ["PS",    "Paramedic Supervisor Notified", 10, "[P]aramedic [S]upervisor Notified"],
         ["PSR",   "Paramedic Supervisor responding to call", 10, "[P]aramedic [S]upervisor [r]esponding to call"],
         ["RC",    "Road Closure", 10, "[R]oad [C]losure"],
         ["RHP",   "Call from Registered Health Professional (Dr's or NH)", 10, "Call from [R]egistered [H]ealth [P]rofessional (Dr's or NH)"],
         ["UD",    "Urgent Disconnect", 10, "[U]rgent [D]isconnect"],
-        ["RNE",   "Patient assessed/treated & referred", 10, ""],
-        ["DNE",   "Patient assessed/treated & discharged", 10, ""],
+        ["RNE",   "Patient assessed/treated & referred", 10, "Patient assessed/treated & [r]eferred {Non-Emergent}"],
+        ["DNE",   "Patient assessed/treated & discharged", 10, "Patient assessed/treated & [d]ischarged {Non-Emergent}"],
         ["LAM0",  "Los Angeles Motor Scale - 0", 3, "[L]os [A]ngeles [M]otor Scale - [0]"],
         ["LAM1",  "Los Angeles Motor Scale - 1", 4, "[L]os [A]ngeles [M]otor Scale - [1]"],
         ["LAM2",  "Los Angeles Motor Scale - 2", 5, "[L]os [A]ngeles [M]otor Scale - [2]"],
@@ -410,7 +435,7 @@ function loadFallbackData() {
         code: '/' + code,
         weight,
         points: SATELLITE.defaultPoints,
-        hintMask: parseShorthandHint(hint, banner, '/' + code)
+        hint: parseShorthandHint(hint, banner, '/' + code)
     }));
 
     // --- BASE_LOOKUP: Challenge Name → Command Code ---

@@ -570,7 +570,7 @@ function init() {
     const trainerBgLayer = document.getElementById('trainer-bg-layer');
     const drillListEl = document.getElementById('drill-list');
 
-    // HINTS: ON/OFF, saved. Read by drawSatellite() — drill banners only.
+    // HINTS: ON/OFF, saved. Read by the hold handlers and updateHintHold() — drills only.
     const hintsBtn = document.getElementById('hints-btn');
     function showHintsSetting() {
         if (!hintsBtn) return;
@@ -799,34 +799,36 @@ function init() {
         if (state.running && !state.devPromptActive) DOM.input.focus();
     });
 
-    // Trainer HINTS: press and hold on a drill banner to see its code. The
-    // reveal lasts while the button is down, wherever the pointer goes (pointer
-    // capture), and focus goes straight back to the command box on release.
-    // Listens on the wrapper so the overlays above the canvas can't eat it.
+    // Trainer HINTS (drills only): while the left button is held, the pointer
+    // is tracked; each frame, updateHintHold() shows the hint of whatever banner
+    // or asteroid is under it, and nothing once it slides off. Pointer capture
+    // keeps the moves and the release coming even outside the canvas, and focus
+    // goes straight back to the command box on release. Listens on the wrapper
+    // so the overlays above the canvas can't eat it.
     const canvasWrapper = document.getElementById('canvas-wrapper');
+    function trackHintPointer(e) {
+        const rect = DOM.canvas.getBoundingClientRect();
+        hintHold.x = (e.clientX - rect.left) / canvasScaleX;
+        hintHold.y = (e.clientY - rect.top) / canvasScaleY;
+    }
     canvasWrapper.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || !state.running || state.paused || !state.drill || !drillHintsOn) return;
-        const sat = state.satellite;
-        if (!sat || sat.phase !== 'flying') return;
-        const rect = DOM.canvas.getBoundingClientRect();
-        const vx = (e.clientX - rect.left) / canvasScaleX;
-        const vy = (e.clientY - rect.top) / canvasScaleY;
-        if (!isPointOnBanner(sat, vx, vy)) return;
         e.preventDefault();
         try { canvasWrapper.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
-        bannerRevealSat = sat;
-        sat.revealed = true;
+        hintHold = { x: 0, y: 0 };
+        trackHintPointer(e);
     });
-    function endBannerReveal() {
-        if (!bannerRevealSat) return;
-        bannerRevealSat = null;
+    canvasWrapper.addEventListener('pointermove', (e) => { if (hintHold) trackHintPointer(e); });
+    function endHintHold() {
+        if (!hintHold) return;
+        clearHintHold();
         if (state.running && !state.devPromptActive) DOM.input.focus();
     }
-    canvasWrapper.addEventListener('pointerup', endBannerReveal);
-    canvasWrapper.addEventListener('pointercancel', endBannerReveal);
-    canvasWrapper.addEventListener('lostpointercapture', endBannerReveal);
-    window.addEventListener('pointerup', endBannerReveal);
-    window.addEventListener('blur', endBannerReveal);
+    canvasWrapper.addEventListener('pointerup', endHintHold);
+    canvasWrapper.addEventListener('pointercancel', endHintHold);
+    canvasWrapper.addEventListener('lostpointercapture', endHintHold);
+    window.addEventListener('pointerup', endHintHold);
+    window.addEventListener('blur', endHintHold);
 
     // Default click: focus input
     DOM.canvas.addEventListener('click', (e) => {
@@ -1876,8 +1878,16 @@ function handleCommand(value) {
             match.claimed = true;
             recordClear();
             if (state.drill) {
-                drillRight();
-                showStatus('CORRECT', "hit");
+                if (match.revealed) {
+                    // Its base number was shown (HINTS hold): typed right, but
+                    // it goes on the summary as a miss. The pace still counts
+                    // the clear, as for a revealed banner.
+                    drillCountMiss(`${match.baseName || '?'} → ${match.baseCode || '?'}`);
+                    showStatus('HINT SHOWN — COUNTED AS A MISS', "miss");
+                } else {
+                    drillRight();
+                    showStatus('CORRECT', "hit");
+                }
                 DOM.input.classList.add('success');
                 setTimeout(() => DOM.input.classList.remove('success'), 200);
                 updateHUD();
@@ -2441,7 +2451,11 @@ function spawnSatellite() {
               : side === 'left'   ? 1
               : -1;
     const tail = SATELLITE.towLineLength + bannerLength(pick.banner);
-    const y = SATELLITE.altitudeMin + Math.random() * (SATELLITE.altitudeMax - SATELLITE.altitudeMin);
+    // Drills wobble the satellite (SATELLITE.drillWobble*): the flight line is
+    // picked so the whole swing stays inside the altitude band.
+    const band = SATELLITE.altitudeMax - SATELLITE.altitudeMin;
+    const wobble = state.drill ? Math.min(SATELLITE.drillWobbleAmplitude, band / 2) : 0;
+    const y = SATELLITE.altitudeMin + wobble + Math.random() * (band - wobble * 2);
 
     // The rank's own Satellite Speed column (progression.csv), so the flyby
     // tightens as the player ranks up.
@@ -2466,7 +2480,8 @@ function spawnSatellite() {
         banner: pick.banner,
         code: pick.code,
         points: pick.points,
-        hintMask: pick.hintMask || null,  // Trainer HINTS, drills only (drawSatellite)
+        hint: pick.hint || null,  // Trainer HINTS, held drill banners only (drawSatellite)
+        wobble: wobble,           // drills only; 0 in normal play
         tailLength: tail,
         phase: 'flying',        // flying | caught
         age: 0,
@@ -2520,8 +2535,11 @@ function updateSatellite(dt) {
     sat.age += dt;
     sat.x += sat.vx * dt;
 
-    // Gentle vertical bob so it never reads as a static sprite
-    sat.y = sat.baseY + Math.sin(sat.age * SATELLITE.driftSpeed) * SATELLITE.driftAmplitude;
+    // Gentle vertical bob so it never reads as a static sprite; in a drill, the
+    // bigger wobble instead (sat.wobble, set at spawn to fit the altitude band).
+    sat.y = sat.wobble
+        ? sat.baseY + Math.sin(sat.age * SATELLITE.drillWobbleSpeed) * sat.wobble
+        : sat.baseY + Math.sin(sat.age * SATELLITE.driftSpeed) * SATELLITE.driftAmplitude;
 
     if (sat.phase === 'caught') {
         // Banner is gone — burning its own way down. The satellite just runs on.
@@ -2587,11 +2605,11 @@ function catchSatellite(sat, viaCard = false) {
         if (viaCard) {
             drillMissBanner(sat, true);         // needed the card: counted as a miss
         } else if (sat.revealed) {
-            // Its code was revealed (HINTS press-and-hold): typed right, but it
-            // goes on the summary as a miss. The pace still counts the clear.
+            // Its hint was shown (HINTS hold): typed right, but it goes on the
+            // summary as a miss. The pace still counts the clear.
             drillCountMiss(`${sat.banner} → ${sat.code}`);
             recordClear();
-            showStatus(`${sat.code} — REVEALED, COUNTED AS A MISS`, "miss");
+            showStatus(`${sat.code} — HINT SHOWN, COUNTED AS A MISS`, "miss");
         } else {
             drillRight();
             recordClear();
@@ -4869,6 +4887,7 @@ function update(dt) {
         updateDebris(dt);       // Debris Strike burst + screen shake
         maintainAsteroids(dt);  // Pass delta-time for spawn timer
         maintainSatellite(dt);  // Banner bonus flyby
+        updateHintHold();       // Trainer HINTS: what the held pointer is on
         updateBannerDebris(dt); // Claimed banners burning down — outlives the satellite
         updateLasers(dt);       // Tower shots at a banner
         updateRicochets(dt);
@@ -6307,7 +6326,7 @@ function isPointOnBanner(sat, vx, vy) {
     const d = sat.dir;
     const hookX = sat.x - (SATELLITE.spriteW / 2) * d;
     const start = SATELLITE.towLineLength;
-    const end = start + bannerLength(sat.banner);
+    const end = start + bannerLength(bannerRibbonText(sat));
     const pad = MENU.revealHitPad;
     const t = (hookX - vx) * d;              // distance from the hook along the tow
     if (t < start - pad || t > end + pad) return false;
@@ -6315,12 +6334,22 @@ function isPointOnBanner(sat, vx, vy) {
     return Math.abs(vy - centreY) <= SATELLITE.bannerHeight / 2 + pad;
 }
 
+// Trainer HINTS: a held drill banner with a valid Hint shows the Hint's text,
+// which can be longer than the expansion ({extra} parts), so the ribbon
+// stretches to fit it while it is held. Otherwise the ribbon fits the banner.
+function bannerHintShown(sat) {
+    return sat === hintTarget && sat.phase === 'flying';
+}
+function bannerRibbonText(sat) {
+    return bannerHintShown(sat) && sat.hint ? sat.hint.text : sat.banner;
+}
+
 function drawSatellite(ctx, sat) {
     const img = ASSETS['Satellite'];
     const d = sat.dir;                       // 1 = flying right, -1 = flying left
     const alpha = sat.phase === 'caught' ? Math.max(0, sat.flash) : 1;
     const hookX = sat.x - (SATELLITE.spriteW / 2) * d;
-    const bannerLen = bannerLength(sat.banner);
+    const bannerLen = bannerLength(bannerRibbonText(sat));
     const halfH = SATELLITE.bannerHeight / 2;
 
     ctx.save();
@@ -6396,13 +6425,16 @@ function drawSatellite(ctx, sat) {
     const textColor = sat.phase === 'caught' ? '#0a1622' : '#d8ecff';
     ctx.fillStyle = textColor;
 
-    // Trainer HINTS: in a drill, the letters the code is built from go red;
-    // while the mouse is held on the banner, its code replaces the expansion.
-    const revealing = sat === bannerRevealSat && sat.phase === 'flying';
-    const hintMask = (!revealing && state.drill && drillHintsOn && sat.phase !== 'caught') ? sat.hintMask : null;
+    // Trainer HINTS: the banner is drawn plain unless it is held (hintTarget).
+    // Held, a valid Hint replaces the expansion — its [bracketed] letters and
+    // {extra} text in hintColor; with no Hint, the code shows instead, in
+    // hintColor, on the expansion-length ribbon.
+    const held = bannerHintShown(sat);
+    const hint = held ? sat.hint : null;
+    const revealing = held && !hint;         // code fallback
     if (revealing) ctx.fillStyle = MENU.hintColor;
 
-    const chars = (revealing ? sat.code : sat.banner).toUpperCase().split('');
+    const chars = (revealing ? sat.code : hint ? hint.text : sat.banner).toUpperCase().split('');
     // A revealed code is centred on the part of the ribbon that is on screen,
     // so a long banner still coming in (or going out) can't hide it.
     let codeMid = start + bannerLen / 2;
@@ -6417,7 +6449,7 @@ function drawSatellite(ctx, sat) {
     }
     chars.forEach((ch, i) => {
         if (ch === ' ') return;
-        if (hintMask) ctx.fillStyle = hintMask[i] ? MENU.hintColor : textColor;
+        if (hint) ctx.fillStyle = hint.red[i] ? MENU.hintColor : textColor;
         // Text always reads left→right, so walk the ribbon from whichever end
         // is on the left of the screen for this heading. A revealed code sits
         // centred on the ribbon, which keeps the expansion's length.
@@ -6600,8 +6632,12 @@ function drawAsteroid(ctx, a) {
 
 function drawBubble(ctx, a) {
     const text = a.challenge;
+    // Trainer HINTS: while held (hintTarget), the base number joins the label in
+    // hintColor: "Mobile around Merittville 72118".
+    const extra = (a === hintTarget && a.baseCode) ? ' ' + a.baseCode : '';
     ctx.font = "bold 18px 'Courier New'";
-    const tw = ctx.measureText(text).width;
+    const textW = ctx.measureText(text).width;
+    const tw = textW + (extra ? ctx.measureText(extra).width : 0);
     const pad = 10, w = tw + pad * 2, h = 32;
 
     if (a.challengeBox) {
@@ -6620,6 +6656,7 @@ function drawBubble(ctx, a) {
     
     if (x < 4) x = 4;
     if (x + w > COORD_SYSTEM.width - 4) x = COORD_SYSTEM.width - w - 4;
+    a.bubbleRect = { x, y, w, h };          // as drawn — isPointOnAsteroid() hit test
 
     // Get asteroid-specific colors
     const colors = getAsteroidColors(a);
@@ -6645,9 +6682,16 @@ function drawBubble(ctx, a) {
 
     ctx.shadowBlur = 0;
     ctx.fillStyle = colors.accent;
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, x + w / 2, y + h / 2);
+    if (extra) {
+        ctx.textAlign = 'left';
+        ctx.fillText(text, x + pad, y + h / 2);
+        ctx.fillStyle = MENU.hintColor;
+        ctx.fillText(extra, x + pad + textW, y + h / 2);
+    } else {
+        ctx.textAlign = 'center';
+        ctx.fillText(text, x + w / 2, y + h / 2);
+    }
 }
 
 function drawJagged(ctx, x, y, w, h, strokeColor, glowColor) {
@@ -6739,9 +6783,64 @@ let lastDrillItem = null;
 let drillHintsOn = (() => {
     try { return localStorage.getItem(MENU.hintsStorageKey) === '1'; } catch (e) { return false; }
 })();
-// The banner whose code shows while the mouse button is held on it (drills
-// with HINTS on only; see the pointerdown handler in init and drawSatellite).
-let bannerRevealSat = null;
+// Trainer HINTS hold (drills with HINTS on only). hintHold is the pointer in
+// virtual units while the left button is down, else null; hintTarget is the
+// banner or asteroid under it this frame, whose hint is drawn. Set by the
+// pointer handlers in init() and updateHintHold().
+let hintHold = null;
+let hintTarget = null;
+function clearHintHold() {
+    hintHold = null;
+    hintTarget = null;
+}
+// Each frame: whatever is under the held pointer shows its hint, and is marked
+// `revealed` (a miss on the drill summary) the first time that happens.
+function updateHintHold() {
+    hintTarget = null;
+    if (!hintHold || !state.drill || !drillHintsOn) return;
+    const { x, y } = hintHold;
+    if (state.drill.shorthand) {
+        const sat = state.satellite;
+        if (sat && sat.phase === 'flying' && isPointOnBanner(sat, x, y)) hintTarget = sat;
+    } else {
+        // Topmost first (asteroids draw in array order). A target without a
+        // base number has no hint to give, so it is never marked.
+        for (let i = state.asteroids.length - 1; i >= 0; i--) {
+            const a = state.asteroids[i];
+            if (a.claimed || !a.baseCode) continue;
+            if (isPointOnAsteroid(a, x, y)) { hintTarget = a; break; }
+        }
+    }
+    if (hintTarget) hintTarget.revealed = true;
+}
+// On the rock itself (its sprite is radius x 4 across) or on its label.
+function isPointOnAsteroid(a, vx, vy) {
+    const pad = MENU.revealHitPad;
+    const dx = a.x - vx, dy = a.y - vy;
+    const r = a.radius * 2 + pad;
+    if (dx * dx + dy * dy <= r * r) return true;
+    const b = a.bubbleRect;
+    return !!b && vx >= b.x - pad && vx <= b.x + b.w + pad && vy >= b.y - pad && vy <= b.y + b.h + pad;
+}
+
+// Start-of-drill tip (HINTS on): shown for MENU.drillTipMs, then fades.
+let drillTipTimer = null;
+function showDrillTip() {
+    const el = document.getElementById('drill-tip');
+    if (!el) return;
+    el.textContent = MENU.drillTipText;
+    el.classList.remove('hidden', 'fading');
+    clearTimeout(drillTipTimer);
+    drillTipTimer = setTimeout(() => {
+        el.classList.add('fading');
+        drillTipTimer = setTimeout(hideDrillTip, 800);   // matches the CSS fade
+    }, MENU.drillTipMs);
+}
+function hideDrillTip() {
+    clearTimeout(drillTipTimer);
+    const el = document.getElementById('drill-tip');
+    if (el) el.classList.add('hidden');
+}
 
 // Save keys the cartridge has stopped using (MENU.retiredStorageKeys).
 try { MENU.retiredStorageKeys.forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
@@ -6880,6 +6979,7 @@ function startDrill(item) {
         shorthand: item === 'SHORTHAND',
         right: 0, missed: 0, misses: {}, bannerWait: 0
     });
+    if (state.drill && drillHintsOn) showDrillTip();
 }
 function drillRight() { if (state.drill) state.drill.right++; }
 function drillCountMiss(label) {
@@ -6934,6 +7034,8 @@ function endDrill() {
     state.running = false;
     DOM.pauseOverlay.classList.add('hidden');
     hideDrillHint();
+    hideDrillTip();
+    clearHintHold();
     clearCardHelp();
     state.drill = null;
     if (!d) return;
@@ -6956,6 +7058,7 @@ function pauseGame() {
     if (!state.running || state.paused) return;
     state.paused = true;
     state.running = false;
+    clearHintHold();            // a hint never survives the pause menu
     if (DOM.input) DOM.input.blur();
     DOM.pauseOverlay.classList.remove('hidden');
 }
@@ -6977,6 +7080,8 @@ function startGame(holodeck = false, drill = null) {
     if (state.ambulancePendingTimer) { clearTimeout(state.ambulancePendingTimer); state.ambulancePendingTimer = null; }
     clearTimeout(state.timers.gameOverDelay);
     clearCardHelp();
+    clearHintHold();
+    hideDrillTip();
 
     // Every run opens at the first rank and adapts from there (RANK MOVEMENT).
     // There is no difficulty menu.
