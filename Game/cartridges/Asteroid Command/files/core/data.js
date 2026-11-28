@@ -367,10 +367,8 @@ function loadFallbackData() {
 
     // Synced with shorthand.csv — satellite banner bonuses: code, banner, Weight,
     // Hint. Flat-rated for points (that file has no Points column, so the parser
-    // hands everything SATELLITE.defaultPoints). Every code rides at weight 10 bar
-    // LAM0-LAM3 at 3: six Motor Scale banners that differ only in their last digit
-    // would otherwise be one flyby in six; LAM4/LAM5 (the scores that flag a
-    // stroke) stay in the main pool. Every row here is Audience SSC.
+    // hands everything SATELLITE.defaultPoints). Only the SSC rows are copied here,
+    // the same rows the parser loads; regenerate this list after editing the CSV.
     const shorthandRows = [
         ["PDN",   "Police have been notified", 10, "[Police] have been [n]otified"],
         ["PDE",   "Police are enroute", 10, "[Police] are [e]nroute"],
@@ -393,7 +391,6 @@ function loadFallbackData() {
         ["GIS",   "Address Information for GIS", 10, "Address Information for [GIS]"],
         ["HOLD",  "Alert Status - Call being held due to vehicle count", 10, ""],
         ["ORNGE", "Air Ambulance Notified", 10, ""],
-        ["PDW",   "Crew to stage and wait for PD", 10, "Crew to stage and [w]ait for [PD]"],
         ["PS",    "Paramedic Supervisor Notified", 10, "[P]aramedic [S]upervisor Notified"],
         ["PSR",   "Paramedic Supervisor responding to call", 10, "[P]aramedic [S]upervisor [r]esponding to call"],
         ["RC",    "Road Closure", 10, "[R]oad [C]losure"],
@@ -402,9 +399,9 @@ function loadFallbackData() {
         ["RNE",   "Patient assessed/treated & referred", 10, ""],
         ["DNE",   "Patient assessed/treated & discharged", 10, ""],
         ["LAM0",  "Los Angeles Motor Scale - 0", 3, "[L]os [A]ngeles [M]otor Scale - [0]"],
-        ["LAM1",  "Los Angeles Motor Scale - 1", 3, "[L]os [A]ngeles [M]otor Scale - [1]"],
-        ["LAM2",  "Los Angeles Motor Scale - 2", 3, "[L]os [A]ngeles [M]otor Scale - [2]"],
-        ["LAM3",  "Los Angeles Motor Scale - 3", 3, "[L]os [A]ngeles [M]otor Scale - [3]"],
+        ["LAM1",  "Los Angeles Motor Scale - 1", 4, "[L]os [A]ngeles [M]otor Scale - [1]"],
+        ["LAM2",  "Los Angeles Motor Scale - 2", 5, "[L]os [A]ngeles [M]otor Scale - [2]"],
+        ["LAM3",  "Los Angeles Motor Scale - 3", 6, "[L]os [A]ngeles [M]otor Scale - [3]"],
         ["LAM4",  "Los Angeles Motor Scale - 4", 10, "[L]os [A]ngeles [M]otor Scale - [4]"],
         ["LAM5",  "Los Angeles Motor Scale - 5", 10, "[L]os [A]ngeles [M]otor Scale - [5]"]
     ];

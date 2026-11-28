@@ -20,7 +20,7 @@ ED,Emergency Disconnect,10,SSC,[E]mergency [D]isconnect
 GIS,Address Information for GIS,10,SSC,Address Information for [GIS]
 HOLD,Alert Status - Call being held due to vehicle count,10,SSC,
 ORNGE,Air Ambulance Notified,10,SSC,
-PDW,Crew to stage and wait for PD,10,SSC,Crew to stage and [w]ait for [PD]
+PDW,Crew to stage and wait for PD,10,LSA,Crew to stage and [w]ait for [PD]
 PS,Paramedic Supervisor Notified,10,SSC,[P]aramedic [S]upervisor Notified
 PSR,Paramedic Supervisor responding to call,10,SSC,[P]aramedic [S]upervisor [r]esponding to call
 RC,Road Closure,10,SSC,[R]oad [C]losure
@@ -29,8 +29,8 @@ UD,Urgent Disconnect,10,SSC,[U]rgent [D]isconnect
 RNE,Patient assessed/treated & referred,10,SSC,
 DNE,Patient assessed/treated & discharged,10,SSC,
 LAM0,Los Angeles Motor Scale - 0,3,SSC,[L]os [A]ngeles [M]otor Scale - [0]
-LAM1,Los Angeles Motor Scale - 1,3,SSC,[L]os [A]ngeles [M]otor Scale - [1]
-LAM2,Los Angeles Motor Scale - 2,3,SSC,[L]os [A]ngeles [M]otor Scale - [2]
-LAM3,Los Angeles Motor Scale - 3,3,SSC,[L]os [A]ngeles [M]otor Scale - [3]
+LAM1,Los Angeles Motor Scale - 1,4,SSC,[L]os [A]ngeles [M]otor Scale - [1]
+LAM2,Los Angeles Motor Scale - 2,5,SSC,[L]os [A]ngeles [M]otor Scale - [2]
+LAM3,Los Angeles Motor Scale - 3,6,SSC,[L]os [A]ngeles [M]otor Scale - [3]
 LAM4,Los Angeles Motor Scale - 4,10,SSC,[L]os [A]ngeles [M]otor Scale - [4]
 LAM5,Los Angeles Motor Scale - 5,10,SSC,[L]os [A]ngeles [M]otor Scale - [5]
