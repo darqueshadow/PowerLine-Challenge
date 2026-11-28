@@ -80,8 +80,12 @@ function parseScoringCSV(text) {
 // Two header styles are accepted so the CAD export drops straight in:
 //   SH, Expanded              ← as exported from the CAD shorthand list
 //   Command, Challenge        ← matching commands.csv's vocabulary
-// Weight and Points are optional in both. The leading '/' is optional too —
-// the CAD list stores bare codes ("PDN"), and it is normalised in here.
+// Weight, Points, Audience and Hint are optional in both. The leading '/' is
+// optional too — the CAD list stores bare codes ("PDN"), and it is normalised in here.
+//   Audience — only SSC rows load; a blank (or no column) counts as SSC.
+//   Hint     — the expansion with [brackets] round the letters or words each
+//              code letter comes from: "[Police] have been [n]otified". Drawn in
+//              red on drill banners when the Trainer's HINTS is on.
 function parseShorthandRows(text) {
     if (!text) return [];
     const rows = parseCSV(text);
@@ -93,17 +97,46 @@ function parseShorthandRows(text) {
     const hasWeight = has('Weight');
     const hasPoints = has('Points');
 
-    return rows.map(r => {
+    return rows.filter(r => {
+        const audience = (r['Audience'] || '').trim().toUpperCase();
+        return audience === '' || audience === 'SSC';
+    }).map(r => {
         const code = (r[codeCol] || '').trim().toUpperCase();
+        const banner = (r[bannerCol] || '').trim();
         return {
-            banner: (r[bannerCol] || '').trim(),
+            banner,
             code: code.startsWith('/') ? code : '/' + code,
             weight: hasWeight ? (parseInt(r['Weight'], 10) || 5) : 5,
             points: hasPoints
                 ? (parseInt(r['Points'], 10) || SATELLITE.defaultPoints)
-                : SATELLITE.defaultPoints
+                : SATELLITE.defaultPoints,
+            hintMask: parseShorthandHint(r['Hint'], banner, code)
         };
     }).filter(s => s.banner && s.code.length > 1);
+}
+
+// Hint text → one true/false per banner character (true = inside brackets).
+// Returns null — banner drawn normally — when the hint is blank, has no
+// brackets, has unbalanced or nested brackets, or doesn't spell the banner
+// (letter case aside) once the brackets are taken out.
+function parseShorthandHint(hint, banner, code) {
+    hint = (hint || '').trim();
+    if (!hint || hint.indexOf('[') === -1) return null;
+    const mask = [];
+    let open = false, text = '';
+    for (const ch of hint) {
+        if (ch === '[') { if (open) return warnHint(code, 'nested ['); open = true; continue; }
+        if (ch === ']') { if (!open) return warnHint(code, 'stray ]'); open = false; continue; }
+        text += ch;
+        mask.push(open);
+    }
+    if (open) return warnHint(code, 'unclosed [');
+    if (text.toUpperCase() !== banner.toUpperCase()) return warnHint(code, 'does not match the Expanded text');
+    return mask;
+}
+function warnHint(code, why) {
+    console.warn(`shorthand.csv: Hint for ${code} ignored (${why})`);
+    return null;
 }
 
 // Fetch a dataset that the game can run without. Returns '' instead of throwing.
@@ -332,57 +365,55 @@ function loadFallbackData() {
 
     DATA_LOCATIONS_SAMPLE = DATA_LOCATIONS_FULL.slice(0, 5);
 
-    // Synced with shorthand.csv — satellite banner bonuses. The list is flat-rated
-    // for points (that file has no Points column, so the parser hands everything
-    // SATELLITE.defaultPoints), but it does carry weights — see below.
-    const shorthandPairs = [
-        ["PDN",   "Police have been notified"],
-        ["PDE",   "Police are enroute"],
-        ["PDNE",  "Police are not yet enroute"],
-        ["PDO",   "Police on scene"],
-        ["PDC",   "Police have cancelled the call"],
-        ["FDN",   "Fire Department Notified"],
-        ["HCA",   "Hot / Cold Weather Advisory - Call Upgraded"],
-        ["ERP",   "Emergency Room Patch"],
-        ["ERN",   "Emergency Room Notified"],
-        ["EVENT", "SpecialEvent923"],
-        ["UCWA",  "Use Caution When Approaching"],
-        ["DELAY", "Crew Delayed, completing admin duty"],
-        ["3PTY",  "Call received from 3rd/4th party (PD/FD) caller"],
-        ["ACK",   "Shift Log Acknowledged"],
-        ["BHP",   "Base Hospital Patch"],
-        ["CCC",   "Call Cancelled by Caller"],
-        ["DD",    "Double Dispatch"],
-        ["ED",    "Emergency Disconnect"],
-        ["GIS",   "Address Information for GIS"],
-        ["HOLD",  "Alert Status - Call being held due to vehicle count"],
-        ["ORNGE", "Air Ambulance Notified"],
-        ["PDW",   "Crew to stage and wait for PD"],
-        ["PS",    "Paramedic Supervisor Notified"],
-        ["PSR",   "Paramedic Supervisor responding to call"],
-        ["RC",    "Road Closure"],
-        ["RHP",   "Call from Registered Health Professional (Dr's or NH)"],
-        ["UD",    "Urgent Disconnect"],
-        ["RNE",   "Patient assessed/treated & referred"],
-        ["DNE",   "Patient assessed/treated & discharged"],
-        ["LAM0",  "Los Angeles Motor Scale - 0"],
-        ["LAM1",  "Los Angeles Motor Scale - 1"],
-        ["LAM2",  "Los Angeles Motor Scale - 2"],
-        ["LAM3",  "Los Angeles Motor Scale - 3"],
-        ["LAM4",  "Los Angeles Motor Scale - 4"],
-        ["LAM5",  "Los Angeles Motor Scale - 5"]
+    // Synced with shorthand.csv — satellite banner bonuses: code, banner, Weight,
+    // Hint. Flat-rated for points (that file has no Points column, so the parser
+    // hands everything SATELLITE.defaultPoints). Every code rides at weight 10 bar
+    // LAM0-LAM3 at 3: six Motor Scale banners that differ only in their last digit
+    // would otherwise be one flyby in six; LAM4/LAM5 (the scores that flag a
+    // stroke) stay in the main pool. Every row here is Audience SSC.
+    const shorthandRows = [
+        ["PDN",   "Police have been notified", 10, "[Police] have been [n]otified"],
+        ["PDE",   "Police are enroute", 10, "[Police] are [e]nroute"],
+        ["PDNE",  "Police are not yet enroute", 10, "[Police] are [n]ot yet [e]nroute"],
+        ["PDO",   "Police on scene", 10, "[Police] [o]n scene"],
+        ["PDC",   "Police have cancelled the call", 10, "[Police] have [c]ancelled the call"],
+        ["FDN",   "Fire Department Notified", 10, "[F]ire [D]epartment [N]otified"],
+        ["HCA",   "Hot / Cold Weather Advisory - Call Upgraded", 10, "[H]ot / [C]old Weather [A]dvisory - Call Upgraded"],
+        ["ERP",   "Emergency Room Patch", 10, "[E]mergency [R]oom [P]atch"],
+        ["ERN",   "Emergency Room Notified", 10, "[E]mergency [R]oom [N]otified"],
+        ["EVENT", "SpecialEvent923", 10, "Special[Event]923"],
+        ["UCWA",  "Use Caution When Approaching", 10, "[U]se [C]aution [W]hen [A]pproaching"],
+        ["DELAY", "Crew Delayed, completing admin duty", 10, "Crew [Delay]ed, completing admin duty"],
+        ["3PTY",  "Call received from 3rd/4th party (PD/FD) caller", 10, "Call received from [3]rd/4th [party] (PD/FD) caller"],
+        ["ACK",   "Shift Log Acknowledged", 10, "Shift Log [Ack]nowledged"],
+        ["BHP",   "Base Hospital Patch", 10, "[B]ase [H]ospital [P]atch"],
+        ["CCC",   "Call Cancelled by Caller", 10, "[C]all [C]ancelled by [C]aller"],
+        ["DD",    "Double Dispatch", 10, "[D]ouble [D]ispatch"],
+        ["ED",    "Emergency Disconnect", 10, "[E]mergency [D]isconnect"],
+        ["GIS",   "Address Information for GIS", 10, "Address Information for [GIS]"],
+        ["HOLD",  "Alert Status - Call being held due to vehicle count", 10, ""],
+        ["ORNGE", "Air Ambulance Notified", 10, ""],
+        ["PDW",   "Crew to stage and wait for PD", 10, "Crew to stage and [w]ait for [PD]"],
+        ["PS",    "Paramedic Supervisor Notified", 10, "[P]aramedic [S]upervisor Notified"],
+        ["PSR",   "Paramedic Supervisor responding to call", 10, "[P]aramedic [S]upervisor [r]esponding to call"],
+        ["RC",    "Road Closure", 10, "[R]oad [C]losure"],
+        ["RHP",   "Call from Registered Health Professional (Dr's or NH)", 10, "Call from [R]egistered [H]ealth [P]rofessional (Dr's or NH)"],
+        ["UD",    "Urgent Disconnect", 10, "[U]rgent [D]isconnect"],
+        ["RNE",   "Patient assessed/treated & referred", 10, ""],
+        ["DNE",   "Patient assessed/treated & discharged", 10, ""],
+        ["LAM0",  "Los Angeles Motor Scale - 0", 3, "[L]os [A]ngeles [M]otor Scale - [0]"],
+        ["LAM1",  "Los Angeles Motor Scale - 1", 3, "[L]os [A]ngeles [M]otor Scale - [1]"],
+        ["LAM2",  "Los Angeles Motor Scale - 2", 3, "[L]os [A]ngeles [M]otor Scale - [2]"],
+        ["LAM3",  "Los Angeles Motor Scale - 3", 3, "[L]os [A]ngeles [M]otor Scale - [3]"],
+        ["LAM4",  "Los Angeles Motor Scale - 4", 10, "[L]os [A]ngeles [M]otor Scale - [4]"],
+        ["LAM5",  "Los Angeles Motor Scale - 5", 10, "[L]os [A]ngeles [M]otor Scale - [5]"]
     ];
-    // Every code rides at the same weight bar the low end of the Motor Scale.
-    // LAM0-LAM5 are six banners that differ only in their last digit, so leaving
-    // all six at full weight made one flyby in six a Motor Scale. LAM4/LAM5 — the
-    // scores that actually flag a stroke — stay in the main pool; LAM0-LAM3 drop
-    // back to occasional. Mirrors the Weight column in shorthand.csv.
-    const shorthandRare = ['LAM0', 'LAM1', 'LAM2', 'LAM3'];
-    DATA_SHORTHAND = shorthandPairs.map(([code, banner]) => ({
+    DATA_SHORTHAND = shorthandRows.map(([code, banner, weight, hint]) => ({
         banner,
         code: '/' + code,
-        weight: shorthandRare.includes(code) ? 3 : 10,
-        points: SATELLITE.defaultPoints
+        weight,
+        points: SATELLITE.defaultPoints,
+        hintMask: parseShorthandHint(hint, banner, '/' + code)
     }));
 
     // --- BASE_LOOKUP: Challenge Name → Command Code ---

@@ -1,36 +1,36 @@
-SH,Expanded,Weight
-PDN,Police have been notified,10
-PDE,Police are enroute,10
-PDNE,Police are not yet enroute,10
-PDO,Police on scene,10
-PDC,Police have cancelled the call,10
-FDN,Fire Department Notified,10
-HCA,Hot / Cold Weather Advisory - Call Upgraded,10
-ERP,Emergency Room Patch,10
-ERN,Emergency Room Notified,10
-Event,SpecialEvent923,10
-UCWA,Use Caution When Approaching,10
-Delay,"Crew Delayed, completing admin duty",10
-3PTY,Call received from 3rd/4th party (PD/FD) caller,10
-ACK,Shift Log Acknowledged,10
-BHP,Base Hospital Patch,10
-CCC,Call Cancelled by Caller,10
-DD,Double Dispatch,10
-ED,Emergency Disconnect,10
-GIS,Address Information for GIS,10
-HOLD,Alert Status - Call being held due to vehicle count,10
-ORNGE,Air Ambulance Notified,10
-PDW,Crew to stage and wait for PD,10
-PS,Paramedic Supervisor Notified,10
-PSR,Paramedic Supervisor responding to call,10
-RC,Road Closure,10
-RHP,Call from Registered Health Professional (Dr's or NH),10
-UD,Urgent Disconnect,10
-RNE,Patient assessed/treated & referred,10
-DNE,Patient assessed/treated & discharged,10
-LAM0,Los Angeles Motor Scale - 0,3
-LAM1,Los Angeles Motor Scale - 1,3
-LAM2,Los Angeles Motor Scale - 2,3
-LAM3,Los Angeles Motor Scale - 3,3
-LAM4,Los Angeles Motor Scale - 4,10
-LAM5,Los Angeles Motor Scale - 5,10
+SH,Expanded,Weight,Audience,Hint
+PDN,Police have been notified,10,SSC,[Police] have been [n]otified
+PDE,Police are enroute,10,SSC,[Police] are [e]nroute
+PDNE,Police are not yet enroute,10,SSC,[Police] are [n]ot yet [e]nroute
+PDO,Police on scene,10,SSC,[Police] [o]n scene
+PDC,Police have cancelled the call,10,SSC,[Police] have [c]ancelled the call
+FDN,Fire Department Notified,10,SSC,[F]ire [D]epartment [N]otified
+HCA,Hot / Cold Weather Advisory - Call Upgraded,10,SSC,[H]ot / [C]old Weather [A]dvisory - Call Upgraded
+ERP,Emergency Room Patch,10,SSC,[E]mergency [R]oom [P]atch
+ERN,Emergency Room Notified,10,SSC,[E]mergency [R]oom [N]otified
+Event,SpecialEvent923,10,SSC,Special[Event]923
+UCWA,Use Caution When Approaching,10,SSC,[U]se [C]aution [W]hen [A]pproaching
+Delay,"Crew Delayed, completing admin duty",10,SSC,"Crew [Delay]ed, completing admin duty"
+3PTY,Call received from 3rd/4th party (PD/FD) caller,10,SSC,Call received from [3]rd/4th [party] (PD/FD) caller
+ACK,Shift Log Acknowledged,10,SSC,Shift Log [Ack]nowledged
+BHP,Base Hospital Patch,10,SSC,[B]ase [H]ospital [P]atch
+CCC,Call Cancelled by Caller,10,SSC,[C]all [C]ancelled by [C]aller
+DD,Double Dispatch,10,SSC,[D]ouble [D]ispatch
+ED,Emergency Disconnect,10,SSC,[E]mergency [D]isconnect
+GIS,Address Information for GIS,10,SSC,Address Information for [GIS]
+HOLD,Alert Status - Call being held due to vehicle count,10,SSC,
+ORNGE,Air Ambulance Notified,10,SSC,
+PDW,Crew to stage and wait for PD,10,SSC,Crew to stage and [w]ait for [PD]
+PS,Paramedic Supervisor Notified,10,SSC,[P]aramedic [S]upervisor Notified
+PSR,Paramedic Supervisor responding to call,10,SSC,[P]aramedic [S]upervisor [r]esponding to call
+RC,Road Closure,10,SSC,[R]oad [C]losure
+RHP,Call from Registered Health Professional (Dr's or NH),10,SSC,Call from [R]egistered [H]ealth [P]rofessional (Dr's or NH)
+UD,Urgent Disconnect,10,SSC,[U]rgent [D]isconnect
+RNE,Patient assessed/treated & referred,10,SSC,
+DNE,Patient assessed/treated & discharged,10,SSC,
+LAM0,Los Angeles Motor Scale - 0,3,SSC,[L]os [A]ngeles [M]otor Scale - [0]
+LAM1,Los Angeles Motor Scale - 1,3,SSC,[L]os [A]ngeles [M]otor Scale - [1]
+LAM2,Los Angeles Motor Scale - 2,3,SSC,[L]os [A]ngeles [M]otor Scale - [2]
+LAM3,Los Angeles Motor Scale - 3,3,SSC,[L]os [A]ngeles [M]otor Scale - [3]
+LAM4,Los Angeles Motor Scale - 4,10,SSC,[L]os [A]ngeles [M]otor Scale - [4]
+LAM5,Los Angeles Motor Scale - 5,10,SSC,[L]os [A]ngeles [M]otor Scale - [5]

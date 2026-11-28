@@ -566,9 +566,23 @@ function init() {
     }
 
     // ── Main menu ↔ Trainer ─────────────────────────────────────────────────
-    // TRAINER holds LEARN (the manual) and DRILL (one item, no game over).
+    // TRAINER holds DRILL (one item, no game over) and the HINTS toggle.
     const trainerBgLayer = document.getElementById('trainer-bg-layer');
     const drillListEl = document.getElementById('drill-list');
+
+    // HINTS: ON/OFF, saved. Read by drawSatellite() — drill banners only.
+    const hintsBtn = document.getElementById('hints-btn');
+    function showHintsSetting() {
+        if (!hintsBtn) return;
+        hintsBtn.textContent = drillHintsOn ? 'HINTS: ON' : 'HINTS: OFF';
+        hintsBtn.setAttribute('aria-pressed', drillHintsOn ? 'true' : 'false');
+    }
+    hintsBtn?.addEventListener('click', () => {
+        drillHintsOn = !drillHintsOn;
+        try { localStorage.setItem(MENU.hintsStorageKey, drillHintsOn ? '1' : '0'); } catch (e) { /* private mode */ }
+        showHintsSetting();
+    });
+    showHintsSetting();
 
     document.getElementById('trainer-btn')?.addEventListener('click', () => {
         openSubPage('trainer-page', trainerBgLayer, 'trainer-menu-bg');
@@ -610,41 +624,6 @@ function init() {
         startDrill(btn.dataset.item);
     });
 
-    // ── Main menu ↔ How To Play ─────────────────────────────────────────────
-    // The manual itself — panel copy, the card menu, and the data-rendered
-    // tables — lives in core/howtoplay.js. This block only owns the doorway.
-    const howtoplayBgLayer = document.getElementById('howtoplay-bg-layer');
-
-    document.getElementById('learn-btn')?.addEventListener('click', () => {
-        document.getElementById('trainer-page').classList.add('hidden');
-        trainerBgLayer.classList.add('hidden');
-        DOM.startOverlay.classList.remove('trainer-menu-bg');
-        openSubPage('howtoplay-page', howtoplayBgLayer, 'howtoplay-menu-bg',
-                    () => HowToPlay.open());
-    });
-
-    // Leaving the manual goes back to the Trainer it was opened from.
-    function closeHowToPlay() {
-        closeSubPage('howtoplay-page', howtoplayBgLayer, 'howtoplay-menu-bg');
-        openSubPage('trainer-page', trainerBgLayer, 'trainer-menu-bg');
-    }
-    window._closeHowToPlay = closeHowToPlay;
-
-    // BACK walks the manual back a level first — sub-page → panel 6 → contents
-    // → Trainer — so a player three screens deep isn't dumped out of help.
-    const htpBackBtn = document.getElementById('howtoplay-back-btn');
-    if (htpBackBtn) htpBackBtn.addEventListener('click', () => {
-        if (HowToPlay.back()) return;
-        closeHowToPlay();
-    });
-
-    const htpNextBtn = document.getElementById('htp-next-btn');
-    if (htpNextBtn) htpNextBtn.addEventListener('click', () => HowToPlay.next());
-
-    const htpScroll = document.getElementById('howtoplay-scroll');
-    if (htpScroll) htpScroll.addEventListener('click', HowToPlay.onCardClick);
-
-
     // ── Menu Keyboard Navigation (Arrow keys + Enter) ──
     let menuSelectedIndex = 0;
 
@@ -657,17 +636,14 @@ function init() {
 
         let container = null;
         if (startOverlay && !startOverlay.classList.contains('hidden')) {
-            // Check which page is visible: main menu, Trainer, Drill list or the manual
+            // Check which page is visible: main menu, Trainer or Drill list
             const startContent = document.getElementById('start-content');
             const trainerPage = document.getElementById('trainer-page');
             const drillPage = document.getElementById('drill-page');
-            const howtoplayPage = document.getElementById('howtoplay-page');
             if (trainerPage && !trainerPage.classList.contains('hidden')) {
                 container = trainerPage;
             } else if (drillPage && !drillPage.classList.contains('hidden')) {
                 container = drillPage;
-            } else if (howtoplayPage && !howtoplayPage.classList.contains('hidden')) {
-                container = howtoplayPage;
             } else if (startContent && !startContent.classList.contains('hidden')) {
                 container = startContent;
             }
@@ -769,12 +745,6 @@ function init() {
 
         if (e.key === 'Escape') {
             e.preventDefault();
-            // Inside the manual, ESCAPE is the same "one level up" as BACK.
-            const htpPage = document.getElementById('howtoplay-page');
-            if (htpPage && !htpPage.classList.contains('hidden')) {
-                if (!HowToPlay.back()) window._closeHowToPlay();
-                return;
-            }
             if (state.paused) {
                 resumeGame();
             } else if (state.running && !state.devPromptActive && !state.holodeckPromptActive) {
@@ -2467,6 +2437,7 @@ function spawnSatellite() {
         banner: pick.banner,
         code: pick.code,
         points: pick.points,
+        hintMask: pick.hintMask || null,  // Trainer HINTS, drills only (drawSatellite)
         tailLength: tail,
         phase: 'flying',        // flying | caught
         age: 0,
@@ -2475,7 +2446,8 @@ function spawnSatellite() {
     };
 
     AudioManager.play('spawn');
-    showStatus(`SIGNAL INTERCEPT — ${pick.code}`, "bonus");
+    // No code here: the banner is the question. CARD and a drill miss show it.
+    showStatus("SIGNAL INTERCEPT", "bonus");
 }
 
 function maintainSatellite(dt) {
@@ -6371,11 +6343,16 @@ function drawSatellite(ctx, sat) {
     ctx.font = 'bold 22px Consolas, "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = sat.phase === 'caught' ? '#0a1622' : '#d8ecff';
+    const textColor = sat.phase === 'caught' ? '#0a1622' : '#d8ecff';
+    ctx.fillStyle = textColor;
+
+    // Trainer HINTS: in a drill, the letters the code is built from go red.
+    const hintMask = (state.drill && drillHintsOn && sat.phase !== 'caught') ? sat.hintMask : null;
 
     const chars = sat.banner.toUpperCase().split('');
     chars.forEach((ch, i) => {
         if (ch === ' ') return;
+        if (hintMask) ctx.fillStyle = hintMask[i] ? MENU.hintColor : textColor;
         // Text always reads left→right, so walk the ribbon from whichever end
         // is on the left of the screen for this heading.
         const idx = d === 1 ? (chars.length - 1 - i) : i;
@@ -6690,6 +6667,13 @@ function drawExplosion(ctx, e) {
 
 let startMenuMusicRef = null;       // set by init(); used when a drill ends
 let lastDrillItem = null;
+// Trainer HINTS toggle (MENU.hintsStorageKey). Off unless saved as '1'.
+let drillHintsOn = (() => {
+    try { return localStorage.getItem(MENU.hintsStorageKey) === '1'; } catch (e) { return false; }
+})();
+
+// Save keys the cartridge has stopped using (MENU.retiredStorageKeys).
+try { MENU.retiredStorageKeys.forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
 
 function escHtml(v) {
     return String(v).replace(/[&<>"']/g, c =>

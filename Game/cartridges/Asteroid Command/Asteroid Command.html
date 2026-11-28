@@ -78,8 +78,9 @@ on numbers baked into the code last spring.
         // sweep deleted everything:
         //   1. It destroyed the leaderboard. saveScore()/loadScores() persist to
         //      'asteroid-command-scores', the difficulty picker to 'ac_difficulty'
-        //      and HOW TO PLAY to 'ac_htp_seen' — none of which could survive a
-        //      launch through this file, while the hub / dev-server entry
+        //      and the old HOW TO PLAY manual (since removed) to 'ac_htp_seen' —
+        //      none of which could survive a launch through this file, while the
+        //      hub / dev-server entry
         //      (files/index.html) never wiped. The two launchers disagreed about
         //      whether a high score was a real feature.
         //   2. localStorage is scoped to the ORIGIN, not the cartridge. The whole

@@ -173,7 +173,17 @@ const MENU = {
     // On any miss the correct command is shown this long.
     drillShowCommandMs: 2000,
     drillMostMissedShown: 5,          // rows on the end-of-drill summary card
-    drillBannerGapMs: 800             // SHORTHAND drill: pause before the next banner
+    drillBannerGapMs: 800,            // SHORTHAND drill: pause before the next banner
+
+    // Trainer → HINTS (ON/OFF, off until the player turns it on). In a drill,
+    // the letters of a banner that its shorthand is built from — the bracketed
+    // parts of the Hint column in shorthand.csv — are drawn in hintColor.
+    // Drills only, never in normal play; asteroid targets never get hints.
+    hintsStorageKey: 'ac_drill_hints',
+    hintColor: '#ff3b3b',
+
+    // Save keys this cartridge no longer uses; removed from localStorage on load.
+    retiredStorageKeys: ['ac_htp_seen']
 };
 
 // ============================================

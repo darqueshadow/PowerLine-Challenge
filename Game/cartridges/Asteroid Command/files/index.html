@@ -242,18 +242,18 @@
                 </div>
             </div>
 
-            <!-- Trainer: LEARN (the manual) and DRILL (one item, no game over) -->
+            <!-- Trainer: DRILL (one item, no game over) and the HINTS toggle -->
             <div id="trainer-bg-layer" class="hidden"></div>
             <div id="trainer-page" class="menu-page hidden">
                 <h1>ASTEROID COMMAND</h1>
                 <p class="subtitle">TRAINER</p>
                 <div class="trainer-panel">
-                    <p class="trainer-intro">LEARN is the manual: the calls, the grid, scoring, shorthand and rank.
-                        DRILL runs one command at a time with no game over and no score.</p>
+                    <p class="trainer-intro">DRILL runs one command at a time with no game over and no score.
+                        HINTS marks the letters of each shorthand on the drill's banners.</p>
                 </div>
                 <div class="menu-buttons">
-                    <button id="learn-btn" class="arcade-btn">LEARN</button>
                     <button id="drill-btn" class="arcade-btn">DRILL</button>
+                    <button id="hints-btn" class="arcade-btn" aria-pressed="false">HINTS: OFF</button>
                     <button id="trainer-back-btn" class="arcade-back-btn">BACK TO MAIN MENU</button>
                 </div>
             </div>
@@ -264,23 +264,6 @@
                 <div class="menu-buttons" id="drill-list"></div>
                 <div class="menu-buttons">
                     <button id="drill-back-btn" class="arcade-back-btn">BACK TO TRAINER</button>
-                </div>
-            </div>
-
-            <!-- How To Play Submenu — a menu of cards, not a document. Content
-                 and structure come from Help Files/AsteroidCommand_HowToPlay_ContentSpec.md;
-                 every panel is rendered by core/howtoplay.js. -->
-            <div id="howtoplay-bg-layer" class="hidden"></div>
-            <div id="howtoplay-page" class="menu-page hidden">
-                <h1>ASTEROID COMMAND</h1>
-                <p class="subtitle">TRAINER &mdash; LEARN</p>
-                <div id="htp-crumb">CONTENTS</div>
-
-                <div id="howtoplay-scroll"></div>
-
-                <div class="menu-buttons htp-nav">
-                    <button id="howtoplay-back-btn">BACK TO TRAINER</button>
-                    <button id="htp-next-btn" class="hidden">NEXT</button>
                 </div>
             </div>
 
@@ -319,7 +302,6 @@
         document.write('<script src="core/config.js?t=' + t + '"><\/script>');
         document.write('<script src="core/data.js?t=' + t + '"><\/script>');
         document.write('<script src="core/audio.js?t=' + t + '"><\/script>');
-        document.write('<script src="core/howtoplay.js?t=' + t + '"><\/script>');
         document.write('<script src="script.js?t=' + t + '"><\/script>');
     </script>
 </body>
