@@ -225,7 +225,19 @@ const DEBRIS_STRIKE = {
     ringLife: 0.45,             // seconds
     shakeSec: 0.3,              // screen shake length (none under reduced motion)
     shakeAmp: 6,                // virtual units at the start, easing to 0
-    sound: 'towerDown'          // reuses the 40 Hz boom: the heaviest thud in the set
+    sound: 'towerDown',         // reuses the 40 Hz boom: the heaviest thud in the set
+
+    // A heavier strike (the satellite's falling debris; see SATELLITE.strike*):
+    // passed to debrisStrike() as its intensity. A plain rubble landing uses
+    // none of this and is unchanged.
+    heavy: {
+        burstScale: 2,          // x dust puffs and rubble chunks
+        ringScale: 1.7,         // x shock ring radius
+        shakeAmpScale: 2.2,     // x shake strength
+        shakeSecScale: 1.8,     // x shake length
+        flashSize: 75,          // bright white flash at the impact point (radius)
+        extraSound: 'targetImpact'   // layered under the boom: the 60 Hz thud
+    }
 };
 
 // ============================================
@@ -258,14 +270,14 @@ const SATELLITE = {
     maxSpeed: 700,              // safety rail only — lower it to ease off the top ranks
     altitudeMin: 100,           // top band of the sky, well clear of the defense zones
     altitudeMax: 200,
-    driftAmplitude: 6,          // gentle vertical bob of the satellite itself
-    driftSpeed: 0.9,
-    // Trainer DRILL only: the satellite wobbles up and down as it crosses, in
-    // place of the gentle bob above. The wobble stays inside altitudeMin..Max:
-    // the flight line is picked so the full swing fits, and an amplitude bigger
-    // than half the band is cut down to half the band.
-    drillWobbleAmplitude: 40,   // virtual units either side of the flight line
-    drillWobbleSpeed: 1.8,      // radians/sec (about 3.5 s per full up-and-down)
+    // The satellite wobbles up and down as it crosses: one pair of settings for
+    // normal play, one for Trainer drills. The wobble stays inside
+    // altitudeMin..Max: the flight line is picked so the full swing fits, and
+    // an amplitude bigger than half the band is cut down to half the band.
+    wobbleAmplitude: 40,        // normal play: virtual units either side of the flight line
+    wobbleSpeed: 1.8,           // normal play: radians/sec (about 3.5 s per up-and-down)
+    drillWobbleAmplitude: 40,   // drills
+    drillWobbleSpeed: 1.8,
 
     // ── Scoring ──
     defaultPoints: 250,         // used when shorthand.csv omits the Points column
@@ -277,6 +289,14 @@ const SATELLITE = {
     // Normal play only, never in drills. Not when a CARD was open on the banner:
     // that escape already costs CARD_HELP.failDamage.
     debrisStrikeFromRank: 4,
+    // The strike arrives as a flaming chunk: it enters from the edge where the
+    // satellite left, at the height it flew, and falls onto the landmark in
+    // strikeFallSec. The Debris Strike, status line and penalty happen on
+    // impact, at DEBRIS_STRIKE.heavy. It cannot be shot or stopped.
+    strikeFallSec: 1.0,
+    strikeChunkSize: 46,        // drawn size of the chunk (an asteroid sprite), virtual units
+    strikeEmberRate: 70,        // fire-trail embers per second
+    strikeSmokeRate: 35,        // smoke-trail puffs per second
 
     // ── Sprite orientation ──
     // The source art draws the dish pointing up, so flipping on the x axis aims

@@ -188,6 +188,7 @@ const state = {
     holodeckPromptActive: false,
     environmentalParticles: [],
     debris: [],                      // Debris Strike burst particles (capped)
+    strikeDebris: [],                // Escaped banner's chunks, falling (SATELLITE.strike*)
     shake: null,                     // Debris Strike screen shake { age, dur }
     skylonBugs: [],
     canalCrew: [],
@@ -2451,10 +2452,13 @@ function spawnSatellite() {
               : side === 'left'   ? 1
               : -1;
     const tail = SATELLITE.towLineLength + bannerLength(pick.banner);
-    // Drills wobble the satellite (SATELLITE.drillWobble*): the flight line is
-    // picked so the whole swing stays inside the altitude band.
+    // The satellite wobbles (SATELLITE.wobble* in normal play, drillWobble* in
+    // drills): the flight line is picked so the whole swing stays inside the
+    // altitude band.
     const band = SATELLITE.altitudeMax - SATELLITE.altitudeMin;
-    const wobble = state.drill ? Math.min(SATELLITE.drillWobbleAmplitude, band / 2) : 0;
+    const wobble = Math.max(0, Math.min(
+        state.drill ? SATELLITE.drillWobbleAmplitude : SATELLITE.wobbleAmplitude, band / 2));
+    const wobbleSpeed = state.drill ? SATELLITE.drillWobbleSpeed : SATELLITE.wobbleSpeed;
     const y = SATELLITE.altitudeMin + wobble + Math.random() * (band - wobble * 2);
 
     // The rank's own Satellite Speed column (progression.csv), so the flyby
@@ -2481,7 +2485,8 @@ function spawnSatellite() {
         code: pick.code,
         points: pick.points,
         hint: pick.hint || null,  // Trainer HINTS, held drill banners only (drawSatellite)
-        wobble: wobble,           // drills only; 0 in normal play
+        wobble: wobble,           // up-and-down swing either side of baseY
+        wobbleSpeed: wobbleSpeed,
         tailLength: tail,
         phase: 'flying',        // flying | caught
         age: 0,
@@ -2535,11 +2540,9 @@ function updateSatellite(dt) {
     sat.age += dt;
     sat.x += sat.vx * dt;
 
-    // Gentle vertical bob so it never reads as a static sprite; in a drill, the
-    // bigger wobble instead (sat.wobble, set at spawn to fit the altitude band).
-    sat.y = sat.wobble
-        ? sat.baseY + Math.sin(sat.age * SATELLITE.drillWobbleSpeed) * sat.wobble
-        : sat.baseY + Math.sin(sat.age * SATELLITE.driftSpeed) * SATELLITE.driftAmplitude;
+    // Up-and-down wobble (sat.wobble / sat.wobbleSpeed, set at spawn to fit
+    // the altitude band).
+    sat.y = sat.baseY + Math.sin(sat.age * sat.wobbleSpeed) * sat.wobble;
 
     if (sat.phase === 'caught') {
         // Banner is gone — burning its own way down. The satellite just runs on.
@@ -2571,7 +2574,7 @@ function updateSatellite(dt) {
             state.satelliteStreak = 0;
             showStatus(`SIGNAL LOST — ${sat.code} BONUS RESET`, "miss");
         }
-        satelliteDebrisStrike();    // from SATELLITE.debrisStrikeFromRank up
+        satelliteDebrisStrike(sat); // from SATELLITE.debrisStrikeFromRank up
     }
 }
 
@@ -4889,6 +4892,7 @@ function update(dt) {
         maintainAsteroids(dt);  // Pass delta-time for spawn timer
         maintainSatellite(dt);  // Banner bonus flyby
         updateHintHold();       // Trainer HINTS: what the held pointer is on
+        updateStrikeDebris(dt); // Escaped banner's debris falling onto a landmark
         updateBannerDebris(dt); // Claimed banners burning down — outlives the satellite
         updateLasers(dt);       // Tower shots at a banner
         updateRicochets(dt);
@@ -5055,15 +5059,21 @@ function prefersReducedMotion() {
     catch (e) { return false; }
 }
 
-function spawnDebrisBurst(def) {
+// burstScale / ringScale: 1 for a plain rubble landing (exactly the counts and
+// sizes in DEBRIS_STRIKE); bigger for a heavy strike (DEBRIS_STRIKE.heavy).
+// atY: where the burst starts; by default low on the ruin. A heavy strike
+// passes the point its chunk hit (a roof, or the shield dome).
+function spawnDebrisBurst(def, burstScale = 1, ringScale = 1, atY = null) {
     const C = DEBRIS_STRIKE;
     const x = def.x;
     const groundY = def.y;                      // ruin's base: chunks land back here
-    const y = def.y - Math.min(def.h || 40, 60) * 0.35;
+    const y = atY ?? def.y - Math.min(def.h || 40, 60) * 0.35;
     const room = () => state.debris.length < C.maxParticles;
+    const dustCount = Math.round(C.dustCount * burstScale);
+    const chunkCount = Math.round(C.chunkCount * burstScale);
 
-    if (room()) state.debris.push({ kind: 'ring', x, y, age: 0, life: C.ringLife });
-    for (let i = 0; i < C.dustCount && room(); i++) {
+    if (room()) state.debris.push({ kind: 'ring', x, y, age: 0, life: C.ringLife, ringR: C.ringRadius * ringScale });
+    for (let i = 0; i < dustCount && room(); i++) {
         const a = -Math.PI * Math.random();     // upper half, fanning out
         const sp = rand(C.dustSpeedMin, C.dustSpeedMax);
         state.debris.push({
@@ -5074,7 +5084,7 @@ function spawnDebrisBurst(def) {
             shade: Math.floor(rand(110, 160))
         });
     }
-    for (let i = 0; i < C.chunkCount && room(); i++) {
+    for (let i = 0; i < chunkCount && room(); i++) {
         state.debris.push({
             kind: 'chunk', x: x + rand(-10, 10), y, groundY,
             vx: rand(-C.chunkSpread, C.chunkSpread), vy: -rand(C.chunkSpeedMin, C.chunkSpeedMax),
@@ -5118,7 +5128,8 @@ function drawDebris(ctx) {
             ctx.strokeStyle = `rgba(170, 155, 130, ${0.55 * (1 - k)})`;
             ctx.lineWidth = 6 * (1 - k) + 1;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y, DEBRIS_STRIKE.ringRadius * k, DEBRIS_STRIKE.ringRadius * k * 0.45, 0, 0, Math.PI * 2);
+            const ringR = p.ringR || DEBRIS_STRIKE.ringRadius;
+            ctx.ellipse(p.x, p.y, ringR * k, ringR * k * 0.45, 0, 0, Math.PI * 2);
             ctx.stroke();
         } else if (p.kind === 'dust') {
             const c = p.shade;
@@ -5138,27 +5149,38 @@ function drawDebris(ctx) {
     }
 }
 
-function startScreenShake() {
+function startScreenShake(ampScale = 1, secScale = 1) {
     if (prefersReducedMotion()) return;
-    state.shake = { age: 0, dur: DEBRIS_STRIKE.shakeSec };
+    state.shake = { age: 0, dur: DEBRIS_STRIKE.shakeSec * secScale, amp: DEBRIS_STRIKE.shakeAmp * ampScale };
 }
 // Current shake offset in virtual units, easing out over the shake's length.
 function shakeOffset() {
     const sh = state.shake;
     if (!sh) return null;
-    const amp = DEBRIS_STRIKE.shakeAmp * (1 - sh.age / sh.dur);
+    const amp = (sh.amp ?? DEBRIS_STRIKE.shakeAmp) * (1 - sh.age / sh.dur);
     return { x: (Math.random() * 2 - 1) * amp, y: (Math.random() * 2 - 1) * amp };
 }
 
 // The Debris Strike itself, on any landmark: the boom, dust, rubble chunks,
 // shock ring, screen shake and the rubble penalty (SCORING.debrisStrikeMult).
 // It destroys nothing. Returns the penalty applied; the caller says why.
-// Used by a target landing on rubble (damageDefense) and by an escaped
-// banner's satellite (satelliteDebrisStrike).
-function debrisStrike(def) {
+// Used by a target landing on rubble (damageDefense, no intensity: exactly the
+// DEBRIS_STRIKE look) and by an escaped banner's falling debris
+// (DEBRIS_STRIKE.heavy: bright flash, more dust and rubble, harder shake).
+// The penalty is the same either way.
+function debrisStrike(def, intensity = null) {
     AudioManager.play(DEBRIS_STRIKE.sound);
-    spawnDebrisBurst(def);                      // dust, rubble chunks, shock ring
-    startScreenShake();
+    if (intensity) {
+        if (intensity.extraSound) AudioManager.play(intensity.extraSound);
+        const fy = getImpactAltitude(def);
+        createExplosion(def.x, fy, '#ffffff', intensity.flashSize);         // white flash
+        createExplosion(def.x, fy, '#ff8a1e', intensity.flashSize * 0.6);   // fireball
+        spawnDebrisBurst(def, intensity.burstScale, intensity.ringScale, fy);
+        startScreenShake(intensity.shakeAmpScale, intensity.shakeSecScale);
+    } else {
+        spawnDebrisBurst(def);                  // dust, rubble chunks, shock ring
+        startScreenShake();
+    }
     const baseHit = (TIERS[state.tier] || {}).baseHit || 100;
     const penalty = Math.max(SCORING.maxPenalty,
                              -Math.floor(baseHit * SCORING.debrisStrikeMult));
@@ -5167,21 +5189,131 @@ function debrisStrike(def) {
 }
 
 // A shorthand banner escaped uncaught in normal play: the satellite drops a
-// Debris Strike on a landmark, picked by the same rule as asteroid targets
-// (pickTarget: rubble is picked less often, not never). It lands the moment
-// the banner escapes. Only from rank SATELLITE.debrisStrikeFromRank up; never
-// in a drill. Nothing is destroyed, and it is not a target landing, so the
-// rank clocks (recordLanding) are left alone.
-function satelliteDebrisStrike() {
+// flaming chunk of debris on a landmark, picked by the same rule as asteroid
+// targets (pickTarget: rubble is picked less often, not never). Only from rank
+// SATELLITE.debrisStrikeFromRank up; never in a drill. The chunk enters from
+// the edge the satellite left by and falls for SATELLITE.strikeFallSec; the
+// strike, status line and penalty happen on impact (strikeDebrisImpact).
+// Nothing is destroyed, and it is not a target landing, so the rank clocks
+// (recordLanding) are left alone. The chunk is not a target: it cannot be
+// shot or stopped.
+function satelliteDebrisStrike(sat) {
     if (state.drill) return;
     const rank = tierKeysInOrder().indexOf(state.tier) + 1;   // 1 = first rank
     if (rank < SATELLITE.debrisStrikeFromRank) return;
     const def = pickTarget(state.defenses);
     if (!def) return;
-    const penalty = debrisStrike(def);
+    AudioManager.play('spawn');             // warning: the low "incoming" rumble
+    const fromLeft = sat.dir === -1;        // a satellite flying left leaves by the left edge
+    state.strikeDebris.push({
+        def,
+        x0: fromLeft ? -SATELLITE.strikeChunkSize : COORD_SYSTEM.width + SATELLITE.strikeChunkSize,
+        y0: sat.baseY,
+        x: 0, y: 0, age: 0,
+        rot: Math.random() * Math.PI * 2,
+        spin: (fromLeft ? 1 : -1) * (5 + Math.random() * 4),
+        spriteIndex: Math.floor(Math.random() * ASTEROID_SPRITES.length),
+        emberAcc: 0, smokeAcc: 0,
+        trail: []
+    });
+}
+
+// Each frame (seconds): the chunk runs from its entry point to the landmark's
+// impact point, level at first and steepening (a thrown chunk dropping), and
+// sheds fire and smoke. The impact point is re-read every frame, so a zone
+// destroyed (or a shield dropping) mid-fall moves the landing with it.
+function updateStrikeDebris(dt) {
+    const fall = Math.max(0.05, SATELLITE.strikeFallSec);
+    for (let i = state.strikeDebris.length - 1; i >= 0; i--) {
+        const c = state.strikeDebris[i];
+        c.age += dt;
+        const u = Math.min(1, c.age / fall);
+        const x1 = c.def.x, y1 = getImpactAltitude(c.def);
+        c.x = c.x0 + (x1 - c.x0) * u;
+        c.y = c.y0 + (y1 - c.y0) * u * u;
+        c.rot += c.spin * dt;
+        c.trail.push({ x: c.x, y: c.y });
+        if (c.trail.length > 14) c.trail.shift();
+
+        // Fire and smoke trail, on the existing environmental particle system.
+        c.emberAcc += SATELLITE.strikeEmberRate * dt;
+        c.smokeAcc += SATELLITE.strikeSmokeRate * dt;
+        for (; c.emberAcc >= 1; c.emberAcc--) {
+            const warm = Math.random();
+            state.environmentalParticles.push({
+                x: c.x + (Math.random() - 0.5) * 14, y: c.y + (Math.random() - 0.5) * 14,
+                vx: (Math.random() - 0.5) * 1.2, vy: -0.3 - Math.random() * 0.8,
+                radius: 2.5 + Math.random() * 3,
+                color: warm > 0.55 ? 'rgba(255, 216, 130, 1)' : 'rgba(255, 120, 30, 1)',
+                life: 1.0, decay: 0.03 + Math.random() * 0.03, type: 'ember'
+            });
+        }
+        for (; c.smokeAcc >= 1; c.smokeAcc--) {
+            state.environmentalParticles.push({
+                x: c.x + (Math.random() - 0.5) * 10, y: c.y + (Math.random() - 0.5) * 10,
+                vx: (Math.random() - 0.5) * 0.4, vy: -0.2 - Math.random() * 0.4,
+                radius: 6 + Math.random() * 6,
+                color: 'rgba(110, 110, 118, 0.5)',
+                life: 0.8, decay: 0.012 + Math.random() * 0.01, type: 'smoke'
+            });
+        }
+
+        if (u >= 1) {
+            state.strikeDebris.splice(i, 1);
+            strikeDebrisImpact(c.def);
+        }
+    }
+}
+
+function strikeDebrisImpact(def) {
+    const penalty = debrisStrike(def, DEBRIS_STRIKE.heavy);
     showStatus(`SATELLITE DEBRIS — ${def.name.toUpperCase()} ${penalty}`, "impact");
     flashScorePenalty();
     updateHUD();
+}
+
+// The chunk: a burning streak behind it, a hot glow, and an asteroid sprite
+// tumbling in front, drop-shadowed orange like a burning rock.
+function drawStrikeDebris(ctx) {
+    const size = SATELLITE.strikeChunkSize;
+    for (const c of state.strikeDebris) {
+        if (c.trail.length > 1) {
+            ctx.save();
+            ctx.lineCap = 'round';
+            for (let j = 1; j < c.trail.length; j++) {
+                const k = j / c.trail.length;
+                ctx.strokeStyle = `rgba(255, ${Math.round(120 + 110 * k)}, 40, ${0.15 + 0.55 * k})`;
+                ctx.lineWidth = size * 0.55 * k;
+                ctx.beginPath();
+                ctx.moveTo(c.trail[j - 1].x, c.trail[j - 1].y);
+                ctx.lineTo(c.trail[j].x, c.trail[j].y);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        const glow = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, size);
+        glow.addColorStop(0, 'rgba(255, 240, 200, 0.85)');
+        glow.addColorStop(0.35, 'rgba(255, 140, 30, 0.55)');
+        glow.addColorStop(1, 'rgba(255, 60, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, size, 0, Math.PI * 2);
+        ctx.fill();
+
+        const sprite = ASTEROID_SPRITES[c.spriteIndex];
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        if (sprite?.complete && sprite.naturalWidth > 0) {
+            ctx.filter = 'drop-shadow(0 0 10px #ff6a00)';
+            ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
+            ctx.filter = 'none';
+        } else {
+            ctx.fillStyle = '#5d3a1a';
+            ctx.beginPath(); ctx.arc(0, 0, size * 0.35, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+    }
 }
 
 function damageDefense(def, initiator, receiver) {
@@ -6308,6 +6440,10 @@ function render() {
         try { drawAsteroid(ctx, a); } catch (e) { console.error('Asteroid render failed:', e); }
     });
 
+    if (state.strikeDebris.length) {
+        try { drawStrikeDebris(ctx); } catch (e) { console.error('Strike debris render failed:', e); }
+    }
+
     [...state.projectiles].forEach(p => {
         try { drawProjectile(ctx, p); } catch (e) { console.error('Projectile render failed:', e); }
     });
@@ -7137,7 +7273,7 @@ function startGame(holodeck = false, drill = null) {
         cardHelp: null, cardHelpUsed: 0, cardHelpFailed: 0,
         drill: drill,                                // Trainer DRILL (null in the real game)
         beamActive: false, gameOverPending: false,
-        backspaces: 0, cleanHits: 0, environmentalParticles: [], debris: [], shake: null,
+        backspaces: 0, cleanHits: 0, environmentalParticles: [], debris: [], strikeDebris: [], shake: null,
         timers: {},                                  // maintainAsteroids() spawns the first target straight away
         spawnHistory: [],                            // Zone spread tracking (16-zone system)
         bridgeStartTime: Date.now(),                 // Bridge starts lowered, raises after 10 s
@@ -7207,6 +7343,7 @@ function gameOver() {
     AudioManager.play('gameOver');
     state.running = false;
     state.gameOverPending = false;
+    state.strikeDebris = [];    // a chunk still falling never lands after the final score
     clearTimeout(state.timers.gameOverDelay);
     DOM.finalScore.textContent = state.score;
 
