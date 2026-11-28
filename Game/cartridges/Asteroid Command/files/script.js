@@ -2571,6 +2571,7 @@ function updateSatellite(dt) {
             state.satelliteStreak = 0;
             showStatus(`SIGNAL LOST — ${sat.code} BONUS RESET`, "miss");
         }
+        satelliteDebrisStrike();    // from SATELLITE.debrisStrikeFromRank up
     }
 }
 
@@ -5149,6 +5150,40 @@ function shakeOffset() {
     return { x: (Math.random() * 2 - 1) * amp, y: (Math.random() * 2 - 1) * amp };
 }
 
+// The Debris Strike itself, on any landmark: the boom, dust, rubble chunks,
+// shock ring, screen shake and the rubble penalty (SCORING.debrisStrikeMult).
+// It destroys nothing. Returns the penalty applied; the caller says why.
+// Used by a target landing on rubble (damageDefense) and by an escaped
+// banner's satellite (satelliteDebrisStrike).
+function debrisStrike(def) {
+    AudioManager.play(DEBRIS_STRIKE.sound);
+    spawnDebrisBurst(def);                      // dust, rubble chunks, shock ring
+    startScreenShake();
+    const baseHit = (TIERS[state.tier] || {}).baseHit || 100;
+    const penalty = Math.max(SCORING.maxPenalty,
+                             -Math.floor(baseHit * SCORING.debrisStrikeMult));
+    applyScore(penalty);
+    return penalty;
+}
+
+// A shorthand banner escaped uncaught in normal play: the satellite drops a
+// Debris Strike on a landmark, picked by the same rule as asteroid targets
+// (pickTarget: rubble is picked less often, not never). It lands the moment
+// the banner escapes. Only from rank SATELLITE.debrisStrikeFromRank up; never
+// in a drill. Nothing is destroyed, and it is not a target landing, so the
+// rank clocks (recordLanding) are left alone.
+function satelliteDebrisStrike() {
+    if (state.drill) return;
+    const rank = tierKeysInOrder().indexOf(state.tier) + 1;   // 1 = first rank
+    if (rank < SATELLITE.debrisStrikeFromRank) return;
+    const def = pickTarget(state.defenses);
+    if (!def) return;
+    const penalty = debrisStrike(def);
+    showStatus(`SATELLITE DEBRIS — ${def.name.toUpperCase()} ${penalty}`, "impact");
+    flashScorePenalty();
+    updateHUD();
+}
+
 function damageDefense(def, initiator, receiver) {
     // Dual Naming: initiator = Target Impact (asteroid), receiver = Impact Zone (defense)
     const initiatorLabel = initiator ? `[${initiator.unitID || 'UNKNOWN'}]` : '';
@@ -5159,13 +5194,7 @@ function damageDefense(def, initiator, receiver) {
     // be cleared. Nothing is left to destroy — the consecutive-destruction
     // counter and the kill streak stay untouched — but the miss costs points.
     if (def.hp <= 0 && def.type !== 'tower') {
-        AudioManager.play(DEBRIS_STRIKE.sound);
-        spawnDebrisBurst(def);                      // dust, rubble chunks, shock ring
-        startScreenShake();
-        const baseHit = (TIERS[state.tier] || {}).baseHit || 100;
-        const penalty = Math.max(SCORING.maxPenalty,
-                                 -Math.floor(baseHit * SCORING.debrisStrikeMult));
-        applyScore(penalty);
+        const penalty = debrisStrike(def);
         showStatus(`CALL MISSED — ${receiverLabel.toUpperCase()} ${penalty}`, "impact");
         flashScorePenalty();
         recordLanding();

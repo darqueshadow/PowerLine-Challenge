@@ -271,6 +271,12 @@ const SATELLITE = {
     defaultPoints: 250,         // used when shorthand.csv omits the Points column
     streakCap: 5,               // max multiplier — catch 5 in a row for 5x
     resetStreakOnMisfire: true, // a wrong /shorthand also drops the multiplier
+    // A banner that escapes uncaught makes the satellite drop a Debris Strike on
+    // a landmark (dust, shake, the rubble penalty; nothing destroyed), from this
+    // rank up: 1 = the first of the ranks in progression.csv, 4 = the 4th of 8.
+    // Normal play only, never in drills. Not when a CARD was open on the banner:
+    // that escape already costs CARD_HELP.failDamage.
+    debrisStrikeFromRank: 4,
 
     // ── Sprite orientation ──
     // The source art draws the dish pointing up, so flipping on the x axis aims

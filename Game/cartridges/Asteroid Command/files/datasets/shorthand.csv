@@ -26,8 +26,8 @@ PSR,Paramedic Supervisor responding to call,10,SSC,[P]aramedic [S]upervisor [r]e
 RC,Road Closure,10,SSC,[R]oad [C]losure
 RHP,Call from Registered Health Professional (Dr's or NH),10,SSC,Call from [R]egistered [H]ealth [P]rofessional (Dr's or NH)
 UD,Urgent Disconnect,10,SSC,[U]rgent [D]isconnect
-RNE,Patient assessed/treated & referred,10,SSC,Patient assessed/treated & [r]eferred {Non-Emergent}
-DNE,Patient assessed/treated & discharged,10,SSC,Patient assessed/treated & [d]ischarged {Non-Emergent}
+RNE,Patient treated & referred - Non-emergent,10,SSC,Patient treated & [r]eferred - [N]on-[e]mergent
+DNE,Patient treated & discharged - Non-emergent,10,SSC,Patient treated & [d]ischarged - [N]on-[e]mergent
 LAM0,Los Angeles Motor Scale - 0,3,SSC,[L]os [A]ngeles [M]otor Scale - [0]
 LAM1,Los Angeles Motor Scale - 1,4,SSC,[L]os [A]ngeles [M]otor Scale - [1]
 LAM2,Los Angeles Motor Scale - 2,5,SSC,[L]os [A]ngeles [M]otor Scale - [2]
