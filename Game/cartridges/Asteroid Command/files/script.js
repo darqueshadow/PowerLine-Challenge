@@ -16,7 +16,7 @@ const ZONE_ASSET_LIST = [
     'Tower_INTACT', 'Tower_DESTROYED',
     'Skylon_INTACT', 'Skylon_DESTROYED',
     'Sir_Adam_Beck_INTACT', 'Sir_Adam_Beck_DESTROYED',
-    'Welland_Canal_INTACT', 'Welland_Canal_DESTROYED',
+    'Welland_Canal_DESTROYED',
     'Welland_Canal_Towers_INTACT', 'Welland_Canal_Deck_INTACT',
     'Robin_Hood_INTACT', 'Robin_Hood_DESTROYED'
 ];
@@ -1246,7 +1246,7 @@ function initDefenses() {
           fileIntact: 'Tower_INTACT', fileDestroyed: 'Tower_DESTROYED', destroyed: false },
           
         { id: 3, type: 'zone', name: "THOROLD", x: s * 3.5, y: yCanal, w: 118, h: 111, hp: 100,
-          fileIntact: 'Welland_Canal_INTACT', fileDestroyed: 'Welland_Canal_DESTROYED',
+          fileDestroyed: 'Welland_Canal_DESTROYED',
           fileTowers: 'Welland_Canal_Towers_INTACT', fileDeck: 'Welland_Canal_Deck_INTACT',
           isLiftBridge: true, destroyed: false },
           

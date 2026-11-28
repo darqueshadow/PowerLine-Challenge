@@ -1001,9 +1001,7 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
     padding: 30px 40px;
 }
 
-#start-content, #scoring-page, #game-over-content, #pause-content,
-#difficulty-page { text-align: center; padding: 30px; max-width: 800px; }
-#difficulty-page { max-width: 100%; width: 100%; box-sizing: border-box; }
+#start-content, #scoring-page, #game-over-content, #pause-content { text-align: center; padding: 30px; max-width: 800px; }
 #start-content { background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; height: 100%; width: 100%; max-width: 100%; padding: 0; text-align: center; box-sizing: border-box; }
 #scoring-page, #game-over-content { max-width: 600px; }
 .menu-page.hidden { display: none; }
@@ -1419,7 +1417,7 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
 }
 
 /* === Buttons === */
-#start-btn, #restart-btn, #main-menu-btn, #eject-btn, #holodeck-btn, #exit-holodeck-btn, #scoring-btn, #back-to-menu-btn, #resume-btn, #restart-pause-btn, #quit-btn, #settings-btn, #highscores-btn, #settings-back-btn, #highscores-back-btn, #submit-score-btn, #change-player-btn, #difficulty-btn, #difficulty-back-btn {
+#start-btn, #restart-btn, #main-menu-btn, #eject-btn, #holodeck-btn, #exit-holodeck-btn, #scoring-btn, #back-to-menu-btn, #resume-btn, #restart-pause-btn, #quit-btn, #settings-btn, #highscores-btn, #settings-back-btn, #highscores-back-btn, #submit-score-btn, #change-player-btn {
     background: transparent;
     border: 2px solid var(--color-primary);
     color: var(--color-primary);
@@ -1437,8 +1435,7 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
    chunky opaque plates, hard edges, hard offset shadows, no soft glow on the
    glyphs. Fully opaque so the (bright green/teal) console art can never bleed
    through a label. */
-#start-btn, #scoring-btn, #settings-btn, #highscores-btn, #change-player-btn,
-#difficulty-btn {
+#start-btn, #scoring-btn, #settings-btn, #highscores-btn, #change-player-btn {
     border: 3px solid #00e5ff;
     color: #ffffff;
     background: #0a0a14;
@@ -1475,8 +1472,7 @@ button.menu-kb-selected {
 #scoring-btn:hover, #scoring-btn.menu-kb-selected,
 #settings-btn:hover, #settings-btn.menu-kb-selected,
 #highscores-btn:hover, #highscores-btn.menu-kb-selected,
-#change-player-btn:hover, #change-player-btn.menu-kb-selected,
-#difficulty-btn:hover, #difficulty-btn.menu-kb-selected {
+#change-player-btn:hover, #change-player-btn.menu-kb-selected {
     background: #ffb300 !important;
     color: #140c00 !important;
     border-color: #fff2a8 !important;
@@ -1490,8 +1486,7 @@ button.menu-kb-selected {
 #scoring-btn.menu-kb-selected::before,
 #settings-btn.menu-kb-selected::before,
 #highscores-btn.menu-kb-selected::before,
-#change-player-btn.menu-kb-selected::before,
-#difficulty-btn.menu-kb-selected::before {
+#change-player-btn.menu-kb-selected::before {
     content: '\25B6';
     position: absolute;
     left: -28px;
@@ -1535,8 +1530,7 @@ button.menu-kb-selected {
 #eject-btn:hover { background: var(--color-secondary); color: var(--color-bg); }
 /* Back buttons — same arcade plate, cooler colour so they read as "retreat"
    rather than "go". */
-#back-to-menu-btn, #settings-back-btn, #highscores-back-btn,
-#difficulty-back-btn {
+#back-to-menu-btn, #settings-back-btn, #highscores-back-btn {
     border: 3px solid #7fa8cc;
     color: #ffffff;
     background: #0a0a14;
@@ -1553,8 +1547,7 @@ button.menu-kb-selected {
 }
 #back-to-menu-btn:hover, #back-to-menu-btn.menu-kb-selected,
 #settings-back-btn:hover, #settings-back-btn.menu-kb-selected,
-#highscores-back-btn:hover, #highscores-back-btn.menu-kb-selected,
-#difficulty-back-btn:hover, #difficulty-back-btn.menu-kb-selected {
+#highscores-back-btn:hover, #highscores-back-btn.menu-kb-selected {
     background: #cfe4f7 !important;
     color: #05080f !important;
     border-color: #ffffff !important;
@@ -1565,8 +1558,7 @@ button.menu-kb-selected {
 }
 #back-to-menu-btn.menu-kb-selected::before,
 #settings-back-btn.menu-kb-selected::before,
-#highscores-back-btn.menu-kb-selected::before,
-#difficulty-back-btn.menu-kb-selected::before {
+#highscores-back-btn.menu-kb-selected::before {
     content: '\25B6';
     position: absolute;
     left: -28px;
@@ -2045,168 +2037,10 @@ button.menu-kb-selected {
 }
 
 /* ==========================================================================
-   DIFFICULTY  ·  CARD SHORTHAND
+   CARD SHORTHAND
    Arcade-cabinet styling, not a spreadsheet: dark plates, hard offset shadows,
    amber for "you", cyan for structure, red for what it costs you.
    ========================================================================== */
-
-/* Shared greyscale art layer behind both new submenus, matching Settings. */
-#difficulty-bg-layer {
-    position: absolute;
-    inset: 0;
-    background:
-        url('assets/Menus/main_menu.png') center center / contain no-repeat,
-        linear-gradient(180deg, #0a0a0e 0%, #0d0d12 100%);
-    filter: grayscale(100%) brightness(0.38);
-    z-index: 0;
-    pointer-events: none;
-}
-#start-overlay.difficulty-menu-bg {
-    background: linear-gradient(180deg, #0a0a0e 0%, #0d0d12 100%);
-}
-#start-overlay.difficulty-menu-bg #difficulty-page {
-    position: relative;
-    z-index: 1;
-}
-
-/* ── DIFFICULTY ─────────────────────────────────────────────────────────── */
-
-#difficulty-panel {
-    width: min(620px, 90vw);
-    margin: 0 auto;
-    padding: 22px 26px;
-    background: rgba(6, 8, 14, 0.94);
-    border: 3px solid #00e5ff;
-    box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.85);
-}
-.diff-intro {
-    color: #b9c9d8;
-    font-size: 12px;
-    line-height: 1.7;
-    margin: 0 0 20px;
-    letter-spacing: 0.5px;
-}
-.diff-select-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    margin-bottom: 20px;
-}
-.diff-select-label {
-    color: #7fa8cc;
-    font-size: 12px;
-    letter-spacing: 3px;
-    font-weight: bold;
-}
-
-/* Custom dropdown — a native <select> popup renders OS-chrome and breaks the
-   cabinet look, so the list is ours. */
-.ac-dropdown { position: relative; min-width: 300px; text-align: left; }
-.ac-dropdown-trigger {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    background: #ffb300;
-    color: #140c00;
-    border: 3px solid #fff2a8;
-    border-radius: 0;
-    padding: 12px 16px;
-    font-family: var(--font-arcade);
-    font-size: 16px;
-    font-weight: bold;
-    letter-spacing: 3px;
-    cursor: pointer;
-    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.85);
-    transition: none;
-}
-.ac-dropdown-trigger:hover { background: #ffc738; }
-/* The trigger is a <button>, so the generic menu-nav highlight would repaint it
-   cyan. Keep it amber and show selection as an outline instead. */
-.ac-dropdown-trigger.menu-kb-selected {
-    background: #ffc738 !important;
-    color: #140c00 !important;
-    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.85), 0 0 22px rgba(255, 179, 0, 0.55) !important;
-    outline: 3px solid #ffffff !important;
-    outline-offset: 3px;
-    animation: none !important;
-}
-.ac-dropdown-caret { font-size: 11px; }
-.ac-dropdown-trigger.open .ac-dropdown-caret { transform: rotate(180deg); }
-
-.ac-dropdown-list {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    right: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    background: #05070d;
-    border: 3px solid #00e5ff;
-    box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.9);
-    z-index: 40;
-    max-height: 320px;
-    overflow-y: auto;
-}
-.ac-dropdown-list.hidden { display: none; }
-.ac-dropdown-item {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    cursor: pointer;
-    border-bottom: 1px solid rgba(0, 229, 255, 0.18);
-}
-.ac-dropdown-item:last-child { border-bottom: none; }
-.ac-opt-level {
-    color: #ffffff;
-    font-size: 14px;
-    font-weight: bold;
-    letter-spacing: 2px;
-}
-.ac-opt-rank {
-    color: #6f8ba3;
-    font-size: 10px;
-    letter-spacing: 1.5px;
-}
-.ac-dropdown-item:hover,
-.ac-dropdown-item.selected {
-    background: #ffb300;
-}
-.ac-dropdown-item:hover .ac-opt-level,
-.ac-dropdown-item.selected .ac-opt-level { color: #140c00; }
-.ac-dropdown-item:hover .ac-opt-rank,
-.ac-dropdown-item.selected .ac-opt-rank { color: #5a4200; }
-.ac-dropdown-item.selected .ac-opt-level::before {
-    content: '\25B6  ';
-    font-size: 10px;
-}
-
-/* Stat readout for the highlighted difficulty */
-#difficulty-readout {
-    border-top: 2px solid rgba(0, 229, 255, 0.3);
-    padding-top: 14px;
-}
-.diff-readout-head {
-    color: #00e5ff;
-    font-size: 10px;
-    letter-spacing: 4px;
-    margin-bottom: 10px;
-}
-.diff-stat {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    padding: 5px 2px;
-    border-bottom: 1px dotted rgba(127, 168, 204, 0.22);
-}
-.diff-stat:last-child { border-bottom: none; }
-.diff-stat-k { color: #7fa8cc; font-size: 11px; letter-spacing: 2px; }
-.diff-stat-v { color: #ffffff; font-size: 13px; font-weight: bold; letter-spacing: 1px; }
 
 /* ── IN-GAME CARD SHORTHAND ─────────────────────────────────────────────── */
 
