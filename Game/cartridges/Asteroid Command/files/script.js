@@ -4752,7 +4752,11 @@ function gameLoop(ts) {
     // background, so an unclamped delta on refocus advances the sim by the whole
     // absence in one frame — asteroids teleport into the impact zone and the
     // satellite jumps clean off screen. Cap at 100 ms (10 fps floor).
-    const dt = Math.min((ts - lastTime) / 1000, 0.1);
+    // Floor at 0: starting or resuming sets lastTime from performance.now() in
+    // the click/key handler, and the next frame's timestamp is the frame's
+    // start time, which can be a few ms EARLIER, so the first step after BEGIN
+    // MISSION (or RESUME) could be slightly negative and age effects backwards.
+    const dt = Math.max(0, Math.min((ts - lastTime) / 1000, 0.1));
     lastTime = ts;
     update(dt);
     render();
