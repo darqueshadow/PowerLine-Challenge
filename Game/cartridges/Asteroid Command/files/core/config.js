@@ -181,6 +181,12 @@ const MENU = {
     // Drills only, never in normal play; asteroid targets never get hints.
     hintsStorageKey: 'ac_drill_hints',
     hintColor: '#ff3b3b',
+    // With HINTS on, pressing and holding the mouse on a drill banner shows its
+    // code (in hintColor) until the button is let go. A banner revealed even
+    // once counts as a miss on the drill summary. revealHitPad widens the
+    // banner's hit area on every side, in virtual units (the ribbon is
+    // SATELLITE.bannerHeight tall).
+    revealHitPad: 10,
 
     // Save keys this cartridge no longer uses; removed from localStorage on load.
     retiredStorageKeys: ['ac_htp_seen']

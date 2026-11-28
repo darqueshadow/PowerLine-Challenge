@@ -799,6 +799,35 @@ function init() {
         if (state.running && !state.devPromptActive) DOM.input.focus();
     });
 
+    // Trainer HINTS: press and hold on a drill banner to see its code. The
+    // reveal lasts while the button is down, wherever the pointer goes (pointer
+    // capture), and focus goes straight back to the command box on release.
+    // Listens on the wrapper so the overlays above the canvas can't eat it.
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+    canvasWrapper.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !state.running || state.paused || !state.drill || !drillHintsOn) return;
+        const sat = state.satellite;
+        if (!sat || sat.phase !== 'flying') return;
+        const rect = DOM.canvas.getBoundingClientRect();
+        const vx = (e.clientX - rect.left) / canvasScaleX;
+        const vy = (e.clientY - rect.top) / canvasScaleY;
+        if (!isPointOnBanner(sat, vx, vy)) return;
+        e.preventDefault();
+        try { canvasWrapper.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
+        bannerRevealSat = sat;
+        sat.revealed = true;
+    });
+    function endBannerReveal() {
+        if (!bannerRevealSat) return;
+        bannerRevealSat = null;
+        if (state.running && !state.devPromptActive) DOM.input.focus();
+    }
+    canvasWrapper.addEventListener('pointerup', endBannerReveal);
+    canvasWrapper.addEventListener('pointercancel', endBannerReveal);
+    canvasWrapper.addEventListener('lostpointercapture', endBannerReveal);
+    window.addEventListener('pointerup', endBannerReveal);
+    window.addEventListener('blur', endBannerReveal);
+
     // Default click: focus input
     DOM.canvas.addEventListener('click', (e) => {
         if (!state.running) return;
@@ -2557,6 +2586,12 @@ function catchSatellite(sat, viaCard = false) {
         state.satellite = null;
         if (viaCard) {
             drillMissBanner(sat, true);         // needed the card: counted as a miss
+        } else if (sat.revealed) {
+            // Its code was revealed (HINTS press-and-hold): typed right, but it
+            // goes on the summary as a miss. The pace still counts the clear.
+            drillCountMiss(`${sat.banner} → ${sat.code}`);
+            recordClear();
+            showStatus(`${sat.code} — REVEALED, COUNTED AS A MISS`, "miss");
         } else {
             drillRight();
             recordClear();
@@ -6265,6 +6300,21 @@ function bannerWave(sat, dist) {
     return Math.sin(phase) * SATELLITE.waveAmplitude * slack;
 }
 
+// Is a point (virtual units) on the banner ribbon? Follows the ripple: the
+// ribbon's centre line is found at the point's own distance along the tow.
+// MENU.revealHitPad widens the hit area on every side.
+function isPointOnBanner(sat, vx, vy) {
+    const d = sat.dir;
+    const hookX = sat.x - (SATELLITE.spriteW / 2) * d;
+    const start = SATELLITE.towLineLength;
+    const end = start + bannerLength(sat.banner);
+    const pad = MENU.revealHitPad;
+    const t = (hookX - vx) * d;              // distance from the hook along the tow
+    if (t < start - pad || t > end + pad) return false;
+    const centreY = sat.y + bannerWave(sat, Math.min(end, Math.max(start, t)));
+    return Math.abs(vy - centreY) <= SATELLITE.bannerHeight / 2 + pad;
+}
+
 function drawSatellite(ctx, sat) {
     const img = ASSETS['Satellite'];
     const d = sat.dir;                       // 1 = flying right, -1 = flying left
@@ -6346,17 +6396,35 @@ function drawSatellite(ctx, sat) {
     const textColor = sat.phase === 'caught' ? '#0a1622' : '#d8ecff';
     ctx.fillStyle = textColor;
 
-    // Trainer HINTS: in a drill, the letters the code is built from go red.
-    const hintMask = (state.drill && drillHintsOn && sat.phase !== 'caught') ? sat.hintMask : null;
+    // Trainer HINTS: in a drill, the letters the code is built from go red;
+    // while the mouse is held on the banner, its code replaces the expansion.
+    const revealing = sat === bannerRevealSat && sat.phase === 'flying';
+    const hintMask = (!revealing && state.drill && drillHintsOn && sat.phase !== 'caught') ? sat.hintMask : null;
+    if (revealing) ctx.fillStyle = MENU.hintColor;
 
-    const chars = sat.banner.toUpperCase().split('');
+    const chars = (revealing ? sat.code : sat.banner).toUpperCase().split('');
+    // A revealed code is centred on the part of the ribbon that is on screen,
+    // so a long banner still coming in (or going out) can't hide it.
+    let codeMid = start + bannerLen / 2;
+    if (revealing) {
+        const tLeftEdge = hookX * d, tRightEdge = (hookX - COORD_SYSTEM.width) * d;
+        const visLo = Math.max(start, Math.min(tLeftEdge, tRightEdge));
+        const visHi = Math.min(end, Math.max(tLeftEdge, tRightEdge));
+        const half = chars.length * SATELLITE.charSpacing / 2 + SATELLITE.bannerPadding;
+        codeMid = visHi - visLo >= half * 2
+            ? Math.min(visHi - half, Math.max(visLo + half, codeMid))
+            : (visLo + visHi) / 2;
+    }
     chars.forEach((ch, i) => {
         if (ch === ' ') return;
         if (hintMask) ctx.fillStyle = hintMask[i] ? MENU.hintColor : textColor;
         // Text always reads left→right, so walk the ribbon from whichever end
-        // is on the left of the screen for this heading.
+        // is on the left of the screen for this heading. A revealed code sits
+        // centred on the ribbon, which keeps the expansion's length.
         const idx = d === 1 ? (chars.length - 1 - i) : i;
-        const t = start + SATELLITE.bannerPadding + idx * SATELLITE.charSpacing + SATELLITE.charSpacing / 2;
+        const t = revealing
+            ? codeMid + (idx - (chars.length - 1) / 2) * SATELLITE.charSpacing
+            : start + SATELLITE.bannerPadding + idx * SATELLITE.charSpacing + SATELLITE.charSpacing / 2;
         const px = hookX - t * d;
         const py = sat.y + bannerWave(sat, t);
         const slope = bannerWave(sat, t + step) - bannerWave(sat, t - step);
@@ -6671,6 +6739,9 @@ let lastDrillItem = null;
 let drillHintsOn = (() => {
     try { return localStorage.getItem(MENU.hintsStorageKey) === '1'; } catch (e) { return false; }
 })();
+// The banner whose code shows while the mouse button is held on it (drills
+// with HINTS on only; see the pointerdown handler in init and drawSatellite).
+let bannerRevealSat = null;
 
 // Save keys the cartridge has stopped using (MENU.retiredStorageKeys).
 try { MENU.retiredStorageKeys.forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
