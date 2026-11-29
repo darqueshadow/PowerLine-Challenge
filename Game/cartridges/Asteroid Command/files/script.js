@@ -746,11 +746,7 @@ function init() {
 
         if (e.key === 'Escape') {
             e.preventDefault();
-            if (state.paused) {
-                resumeGame();
-            } else if (state.running && !state.devPromptActive && !state.holodeckPromptActive) {
-                pauseGame();
-            }
+            escapeAction();
             return;
         }
         if (e.ctrlKey && e.shiftKey && (e.key === 'B' || e.key === 'b')) {
@@ -794,6 +790,15 @@ function init() {
             if (state.running) handleCommand(DOM.input.value);
         }
     });
+
+    // On-screen ESC key (top of the left panel): exactly what the Esc key does.
+    // Pressing it must not move focus off the Command Box, so mousedown is
+    // cancelled; the click then runs the shared escapeAction().
+    const escKeyBtn = document.getElementById('esc-key');
+    if (escKeyBtn) {
+        escKeyBtn.addEventListener('mousedown', e => e.preventDefault());
+        escKeyBtn.addEventListener('click', e => { e.preventDefault(); escapeAction(); });
+    }
 
     // Keep command input focused whenever anything in the game area is clicked
     document.getElementById('game-container').addEventListener('mouseup', () => {
@@ -7222,6 +7227,16 @@ function endDrill() {
 // ============================================
 // GAME CONTROL
 // ============================================
+
+// Esc, from the keyboard or the on-screen ESC key: pause a running mission
+// (or drill), resume a paused one. Ignored while a dev/holodeck prompt is up.
+function escapeAction() {
+    if (state.paused) {
+        resumeGame();
+    } else if (state.running && !state.devPromptActive && !state.holodeckPromptActive) {
+        pauseGame();
+    }
+}
 
 function pauseGame() {
     if (!state.running || state.paused) return;

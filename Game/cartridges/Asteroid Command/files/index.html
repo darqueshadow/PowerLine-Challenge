@@ -50,6 +50,13 @@
 
             <!-- Left Sidebar: Score / Rank / Streak -->
             <div id="left-panel">
+                <!-- Always-visible way out: does exactly what the Esc key does
+                     (pause, or resume when paused). Never takes focus, so the
+                     Command Box keeps every keystroke. -->
+                <button id="esc-key" type="button" tabindex="-1" aria-label="Pause (Esc)">
+                    <span class="esc-key-cap">ESC</span>
+                    <span class="esc-key-label">PAUSE</span>
+                </button>
                 <div class="panel-stat">
                     <span class="panel-label nameplate" id="score-label">SCORE</span>
                     <div class="mini-vds">
