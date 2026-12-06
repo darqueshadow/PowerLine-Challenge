@@ -61,14 +61,21 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
     /* Sky gradient matches master_background_sky.png exactly.
        Using a CSS gradient ensures seamless continuity behind the sidebars
        (an image-based sky scales differently per element, causing seams). */
-    background: linear-gradient(to bottom,
-        rgb(0, 5, 10) 0%,
-        rgb(0, 10, 20) 10%,
-        rgb(0, 21, 41) 30%,
-        rgb(0, 32, 61) 50%,
-        rgb(0, 43, 81) 70%,
-        rgb(0, 54, 101) 90%,
-        rgb(0, 59, 111) 100%);
+    /* The gradient is sized to the canvas height (--canvas-height, set in
+       resize()) and pinned to the bottom, so it lines up with the canvas sky.
+       On a taller-than-16:9 screen the canvas sits on the floor and the extra
+       height above it is the sky's top colour, with no seam. */
+    background:
+        linear-gradient(to bottom,
+            rgb(0, 5, 10) 0%,
+            rgb(0, 10, 20) 10%,
+            rgb(0, 21, 41) 30%,
+            rgb(0, 32, 61) 50%,
+            rgb(0, 43, 81) 70%,
+            rgb(0, 54, 101) 90%,
+            rgb(0, 59, 111) 100%)
+        left bottom / 100% var(--canvas-height, 100%) no-repeat,
+        rgb(0, 5, 10);
 }
 
 /* === Left Sidebar: Score / Rank / Streak === */
@@ -370,7 +377,10 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
     background: transparent;
     display: flex;
     justify-content: center;
-    align-items: center;
+    /* Canvas sits on the floor: on a screen taller than 16:9 the spare height
+       goes above it as sky, so the ground always meets the bottom edge and the
+       terrain wings behind the sidebars line up with it. */
+    align-items: flex-end;
 }
 
 /* 16:9 aspect-locked canvas wrapper — sized by JS */
@@ -2407,3 +2417,31 @@ button.menu-kb-selected {
     font-weight: bold; font-size: 14px; letter-spacing: 2px; padding: 12px 30px; margin: 5px; cursor: pointer;
 }
 #drill-again-btn:hover, #drill-done-btn:hover, #end-drill-btn:hover { background: var(--color-primary); color: var(--color-bg); }
+
+/* === Short screens (small laptops, Windows zoom at 125-150%, a browser window
+   that isn't full screen) ===
+   The side panels are fixed-size stacks; below these heights they ran into
+   each other (ESC key over SCORE, BREACH diamonds pushed off the top). These
+   steps tighten them so every piece stays visible. Heights are the browser's
+   inner height in CSS pixels. */
+@media (max-height: 720px) {
+    #left-panel { justify-content: flex-start; padding-top: 72px; gap: 12px; }
+    #hit-diamonds { gap: 3px; margin-bottom: 4px; }
+    .diamond { font-size: 13px; }
+    #diamonds-label-bottom { margin-bottom: 6px; }
+    #shields-value { font-size: 15px; letter-spacing: 2px; }
+}
+@media (max-height: 560px) {
+    #esc-key { top: 8px; padding: 3px 4px 3px; gap: 1px; }
+    #esc-key .esc-key-cap { font-size: 12px; letter-spacing: 2px; }
+    #esc-key .esc-key-label { font-size: 7px; }
+    #left-panel { padding-top: 52px; gap: 8px; }
+    .panel-stat { gap: 2px; }
+    .mini-vds { min-height: 22px; padding: 2px 4px; }
+    #left-panel #score-value, #left-panel #streak-value { font-size: 16px; }
+    #right-panel { padding: 6px 6px 8px; gap: 4px; }
+    #hit-diamonds { gap: 1px; margin-bottom: 2px; }
+    .diamond { font-size: 11px; }
+    #diamonds-label-bottom { margin-bottom: 2px; }
+    #shields-value { font-size: 11px; letter-spacing: 1px; }
+}
