@@ -1705,6 +1705,18 @@
        mouse press that lands in this frame. So it is told, and closes the
        prompt. Nothing else is said, and the click itself is untouched. */
     document.addEventListener("mousedown", function () { toHub({ type: "cat:pointer" }); }, true);
+    /* 🆕 2026-12-07 (his ask, built from an NB session at his word "Build it here") —
+       the hub's Load / Directory shimmer stops at the first key the person TYPES,
+       and a key typed on the glass lands in this frame, where the hub never hears
+       it. So the first one is told, once. isTrusted only: the hub's own forwarded
+       keys and the command relay are synthetic and must not count. Function keys
+       and bare modifiers are hotkeys, not typing. */
+    var toldKeystroke = false;
+    document.addEventListener("keydown", function (e) {
+      if (toldKeystroke || !e.isTrusted || /^(F\d+|Shift|Control|Alt|Meta|CapsLock|Tab)$/.test(e.key)) return;
+      toldKeystroke = true;
+      toHub({ type: "cat:keystroke" });
+    }, true);
     ["keydown", "keyup"].forEach(function (type) {
       document.addEventListener(type, function (e) {
         var el = keyTarget();

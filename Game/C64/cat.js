@@ -1182,6 +1182,20 @@
     });
   }
 
+  /* 🆕 2026-12-07 — THE LOAD HINT (his ask: "so people who have no idea what to
+     do, have an idea"). Load and Directory shimmer from the moment the C64 is up
+     at READY until the person clicks either one or types a key into the machine;
+     then they stop for the rest of this visit and never come back. Typing is
+     untouched — this only adds a class. 🚫 No red or yellow (NB: those mean
+     flags), so it is the C64's own light blue; the look is in cat.css. */
+  var loadHintDone = false;
+  function loadHint(on) {
+    if (loadHintDone) return;
+    if (!on) loadHintDone = true;
+    btnLoad.classList.toggle("is-shimmer", !!on);
+    btnList.classList.toggle("is-shimmer", !!on);
+  }
+
   /* A message from the machine frame. Returns true when nothing else should
      look at it. */
   function machineMessage(m) {
@@ -1208,9 +1222,11 @@
       return true;
     }
     if (m.type === "cat:machine") {
-      if (m.state === "ready") firstOpenKeys();
+      if (m.state === "ready") { firstOpenKeys(); loadHint(true); }
       return true;
     }
+    /* 🆕 2026-12-07 — a key typed on the glass (emu.js): the shimmer has done its job */
+    if (m.type === "cat:keystroke") { loadHint(false); return true; }
     /* 🆕 2026-10-04 — a tape LOAD is running, or has stopped (emu.js, from the
        machine's own words): the Datasette's hubs turn and its counter counts */
     if (m.type === "cat:tapemotor") {
@@ -3443,6 +3459,7 @@
       if (e.target && e.target.tagName === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
       e.preventDefault();
       forwarded[e.code] = true;
+      if (!/^(F\d+|Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) loadHint(false);
       focusMachine();
       forwardKey("keydown", e);
       return;
@@ -3486,6 +3503,7 @@
      the string is typed into the machine instead (submitCommand). */
   Array.prototype.forEach.call(document.querySelectorAll("[data-cmd]"), function (b) {
     b.addEventListener("click", function () {
+      if (b === btnLoad || b === btnList) loadHint(false);
       if (busy) return;
       /* 🆕 2026-09-17, his ask: THE LOAD BUTTON RUNS WHAT IT LOADED.
          🚨 THE BUTTON STILL ONLY TYPES THINGS A PLAYER COULD TYPE — it now types

@@ -1950,6 +1950,36 @@ html.cat-link #cat { visibility: hidden; }
   box-shadow: 0 2px 0 #a8791c, inset 0 1px 0 #fff6d8, 0 0 10px 1px rgba(255, 196, 64, .45);
 }
 
+/* 🆕 2026-12-07 — THE LOAD HINT (cat.js loadHint): Load and Directory shimmer
+   until the person uses one or types. C64 light blue (#7c70da), never red or
+   yellow. A glow that breathes, plus a white sheen sweeping across; Directory
+   runs a beat behind Load. .is-next (amber, "Run") wins if both ever apply. */
+#btn-load.is-shimmer:not(.is-next), #btn-list.is-shimmer:not(.is-next) {
+  position: relative;
+  overflow: hidden;
+  border-color: #6c62c4;
+  animation: load-hint-glow 2.4s ease-in-out infinite;
+}
+#btn-load.is-shimmer:not(.is-next)::after, #btn-list.is-shimmer:not(.is-next)::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .95) 46%, rgba(160, 190, 255, .7) 53%, transparent 68%);
+  background-size: 250% 100%;
+  animation: load-hint-sweep 2.4s ease-in-out infinite;
+}
+#btn-list.is-shimmer:not(.is-next), #btn-list.is-shimmer:not(.is-next)::after { animation-delay: .35s; }
+@keyframes load-hint-sweep { 0% { background-position: 130% 0; } 60%, 100% { background-position: -30% 0; } }
+@keyframes load-hint-glow {
+  0%, 100% { box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 1px rgba(124, 112, 218, .5), 0 0 4px 1px rgba(124, 112, 218, .25); }
+  50%      { box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 2px rgba(124, 112, 218, .9), 0 0 16px 4px rgba(124, 112, 218, .6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #btn-load.is-shimmer:not(.is-next), #btn-list.is-shimmer:not(.is-next) { animation: none; box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 2px rgba(124, 112, 218, .9); }
+  #btn-load.is-shimmer:not(.is-next)::after, #btn-list.is-shimmer:not(.is-next)::after { animation: none; opacity: 0; }
+}
+
 /* the lamps sit BEHIND the body and show through its two holes */
 #drive-lamps { position: absolute; inset: 0; }
 .drive-lamp {
