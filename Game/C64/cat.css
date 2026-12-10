@@ -901,8 +901,10 @@ html.cat-link #cat { visibility: hidden; }
      "Click a disk, then Insert." hint are GONE from the corner (both stay in the
      DOM, hidden: the line's words are what the swap button says, and the rigs
      read them there) */
-  grid-template-rows: minmax(0, 1fr) repeat(4, auto);
-  grid-template-areas: "lib lib" "shot shot" "ins ej" "swap swap" "drive drive";
+  /* 🔄 2026-12-10 (his ruling) — Insert and Swap are gone: a double-click on a
+     game does both, so Eject takes the whole row */
+  grid-template-rows: minmax(0, 1fr) repeat(3, auto);
+  grid-template-areas: "lib lib" "shot shot" "ej ej" "drive drive";
   gap: clamp(6px, 1vh, 10px) 8px;
 }
 #cat.is-corner:not(.is-full) #detail,
@@ -1950,34 +1952,6 @@ html.cat-link #cat { visibility: hidden; }
   box-shadow: 0 2px 0 #a8791c, inset 0 1px 0 #fff6d8, 0 0 10px 1px rgba(255, 196, 64, .45);
 }
 
-/* 🆕 2026-12-07 — THE LOAD HINT (cat.js loadHint): Load and Directory shimmer
-   until the person uses one or types. C64 light blue (#7c70da), never red or
-   yellow. A glow that breathes, plus a white sheen sweeping across; Directory
-   runs a beat behind Load. .is-next (amber, "Run") wins if both ever apply. */
-#btn-load.is-shimmer:not(.is-next), #btn-list.is-shimmer:not(.is-next) {
-  position: relative;
-  overflow: hidden;
-  border-color: #6c62c4;
-  animation: load-hint-glow 2.4s ease-in-out infinite;
-}
-#btn-load.is-shimmer:not(.is-next)::after, #btn-list.is-shimmer:not(.is-next)::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  pointer-events: none;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .95) 46%, rgba(160, 190, 255, .7) 53%, transparent 68%);
-  background-size: 250% 100%;
-  animation: load-hint-sweep 2.4s ease-in-out infinite;
-}
-#btn-list.is-shimmer:not(.is-next), #btn-list.is-shimmer:not(.is-next)::after { animation-delay: .35s; }
-@keyframes load-hint-sweep { 0% { background-position: 130% 0; } 60%, 100% { background-position: -30% 0; } }
-@keyframes load-hint-glow {
-  0%, 100% { box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 1px rgba(124, 112, 218, .5), 0 0 4px 1px rgba(124, 112, 218, .25); }
-  50%      { box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 2px rgba(124, 112, 218, .9), 0 0 16px 4px rgba(124, 112, 218, .6); }
-}
-@media (prefers-reduced-motion: reduce) {
-  #btn-load.is-shimmer:not(.is-next), #btn-list.is-shimmer:not(.is-next) { animation: none; box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 2px rgba(124, 112, 218, .9); }
-  #btn-load.is-shimmer:not(.is-next)::after, #btn-list.is-shimmer:not(.is-next)::after { animation: none; opacity: 0; }
 }
 
 /* the lamps sit BEHIND the body and show through its two holes */
@@ -2577,26 +2551,36 @@ html.cat-link #cat { visibility: hidden; }
 .c64-help-panel__keys dd { margin: 0; }
 .c64-help-panel__close { display: block; margin: 12px 0 0 auto; }
 
-/* 🆕 2026-12-09 — THE MEDIA HINT (cat.js paintMediaHint): when the C64 asks
-   for a disk or a tape, or Load found the drive empty, the proper button gets
-   the Load hint's look (light blue, never red or yellow). It overrides the
-   Insert button's own pulse while it is on. */
-#crates > #btn-insert.btn.btn--insert.is-media-hint, #side-swap .side-btn.is-media-hint {
-  position: relative;
-  overflow: hidden;
-  border-color: #6c62c4;
-  animation: load-hint-glow 2.4s ease-in-out infinite;
+
+/* 🆕 2026-12-10 — ONE STEP: IN, AND LOADING (his ruling; cat.js insertAndLoad).
+   A double-click on a game puts it in and loads it, so the corner has no Insert,
+   Swap or Load any more. They stay in the DOM (the code paths and the rigs run
+   through them) and are simply not drawn. Start comes back only as Run, when a
+   load stopped at READY. without RUN. The buttons that are left are bigger. */
+#cat.is-corner #crates > #btn-insert,
+#cat.is-corner #side-swap,
+#cat.is-corner #deck-start.is-gone { display: none !important; }
+#cat.is-corner #deck-top .btn { font-size: clamp(13px, 1.7vh, 17px); padding: .7em 1.15em; }
+#cat.is-corner #deck-top .reset-split__more { padding-left: .55em; padding-right: .55em; }
+#cat.is-corner:not(.is-full) #crates > #btn-eject { font-size: clamp(13px, 1.7vh, 17px); padding-top: .7em; padding-bottom: .7em; }
+
+/* 🆕 2026-12-07, 🔄 2026-12-10 — THE HINTS (cat.js loadHint, paintMediaHint).
+   C64 light blue, never red or yellow (NB: those mean flags). The game list
+   breathes until the first insert or the first key typed; when the machine asks
+   for a disk or a tape, the list (or the game in the drive, if it has another
+   side) breathes again until it is clicked. */
+#crate-lib.is-shimmer, #crate-lib.is-media-hint {
+  animation: list-hint-glow 2.4s ease-in-out infinite;
+  border-radius: 6px;
 }
-#crates > #btn-insert.btn.btn--insert.is-media-hint::after, #side-swap .side-btn.is-media-hint::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  pointer-events: none;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .95) 46%, rgba(160, 190, 255, .7) 53%, transparent 68%);
-  background-size: 250% 100%;
-  animation: load-hint-sweep 2.4s ease-in-out infinite;
+/* 🚫 no `position` here: the printout's rows are placed absolutely, and a
+   `position: relative` dropped the hinted row out of its place (measured: the
+   double-click then landed on the list behind it) */
+#crate-lib .disk.is-media-hint { animation: list-hint-glow 2.4s ease-in-out infinite; }
+@keyframes list-hint-glow {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(124, 112, 218, .45), 0 0 4px 1px rgba(124, 112, 218, .2); }
+  50%      { box-shadow: 0 0 0 3px rgba(124, 112, 218, .95), 0 0 20px 6px rgba(124, 112, 218, .55); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #crates > #btn-insert.btn.btn--insert.is-media-hint, #side-swap .side-btn.is-media-hint { animation: none; box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 2px rgba(124, 112, 218, .9); }
-  #crates > #btn-insert.btn.btn--insert.is-media-hint::after, #side-swap .side-btn.is-media-hint::after { animation: none; opacity: 0; }
+  #crate-lib.is-shimmer, #crate-lib.is-media-hint, #crate-lib .disk.is-media-hint { animation: none; box-shadow: 0 0 0 3px rgba(124, 112, 218, .9); }
 }

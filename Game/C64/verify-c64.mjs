@@ -323,7 +323,21 @@ async function runRig() {
   };
 
   /* ---- real input -------------------------------------------------------- */
+  /* 🔄 2026-12-10 — HIS RULING: A DOUBLE-CLICK ON A GAME INSERTS AND LOADS IT, and
+     the corner no longer DRAWS Insert, Swap or Load (Load comes back only as Run).
+     They are still in the DOM and still the code path, so the sections written
+     before the ruling press them programmatically — these three selectors only,
+     and only while they are not drawn. 🚫 Never widen this to "anything with no
+     size": that would turn a button that vanished by mistake into a pass. The
+     person's own route, the double-click, is §R2's. */
+  const UNDRAWN = ["#btn-insert", "#btn-load", "#side-swap button"];
   async function click(selector) {
+    if (UNDRAWN.includes(selector)) {
+      const pressed = await ev(`(function (el) { if (!el) return null;
+        var b = el.getBoundingClientRect(); if (b.width && b.height) return false; el.click(); return true; })(document.querySelector(${JSON.stringify(selector)}))`);
+      if (pressed === null) throw new Error("nothing to click at " + selector);
+      if (pressed) { await wait(160); return; }
+    }
     const r = JSON.parse(await ev(`JSON.stringify((function (el) { if (!el) return null;
       var b = el.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })(document.querySelector(${JSON.stringify(selector)})))`));
     if (!r) throw new Error("nothing to click at " + selector);
@@ -470,6 +484,10 @@ async function runRig() {
        `the screen is the machine page, not the terminal   [${hubM.src}]`);
     const tStart = await until(`(() => { try { return ${FRAME}.CAT_EMU.machine().started; } catch (e) { return false; } })()`, 90000);
     ok(tStart >= 0, `the C64 core started   [${took(tStart)}]`);
+    /* 🆕 2026-12-10 — the sections below were written before "a double-click inserts
+       AND loads"; they insert and load as separate steps, so the auto-load is off
+       until §R2, which tests it with the person's own double-click */
+    await ev("__cat.autoLoad(false)");
     const f0 = await frameNow(); await wait(1000); const f1 = await frameNow();
     ok(f1 - f0 > 20, `[control] the machine is running, not frozen   [${f1 - f0} frames in 1s]`);
     const tRam = await (async () => { const t0 = Date.now();
@@ -646,7 +664,7 @@ async function runRig() {
        and the disk is drawn only while Insert or Eject moves it. Its art is true
        alpha; its label is printed in code and never clips. */
     const lay = JSON.parse(await ev(`JSON.stringify((function () { var r = function (s) { var e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
-      var sw = document.getElementById("side-swap"), above = !sw.hidden && sw.getBoundingClientRect().height ? r("#side-swap") : r("#btn-insert");
+      var sw = document.getElementById("side-swap"), above = !sw.hidden && sw.getBoundingClientRect().height ? r("#side-swap") : r("#btn-eject");   /* 🔄 2026-12-10: Insert is not drawn; Eject is the row above the 1541 */
       var gone = function (id) { return getComputedStyle(document.getElementById(id)).display === "none"; };
       return { floppy: !!document.getElementById("floppy"), above: above.bottom, drive: r("#drive-1541").top, w: r("#drive-1541").width,
                driveB: r("#drive-1541").bottom, dsB: r("#datasette").bottom, titleGone: gone("detail-title"), hintGone: gone("crates-hint"),
@@ -1513,11 +1531,12 @@ async function runRig() {
     ok((await loadText()) === "Load…", `several entries: the Load button says it will ask   [${await loadText()}]`);
     await click("#btn-load");
     let pk = await pick();
-    ok(!!pk && pk.options.map((o) => o.label).join("|") === "Play|Instructions|Notes" && pk.anchor === "btn-load",
+    /* 🔄 2026-12-10 — Load is not drawn any more, so the choice opens by the game's own row */
+    ok(!!pk && pk.options.map((o) => o.label).join("|") === "Play|Instructions|Notes" && /\bdisk\b/.test(String(pk.anchor)),
        `Load opens the prompt with exactly the manifest's entries   [${pk ? pk.options.map((o) => o.label).join("|") : "none"}]`);
     ok(!!pk && !pk.options.some((o) => /PART/.test(o.label)), "and nothing else off the disk (RIG PART is on it, and is not offered)");
-    const loadRect = await ev("JSON.stringify(document.getElementById('btn-load').getBoundingClientRect())").then(JSON.parse);
-    ok(!!pk && (pk.rect.bottom <= loadRect.top + 1 || pk.rect.top >= loadRect.bottom - 1), `it sits beside the Load button, not over it   [prompt ${pk && pk.rect.top}-${pk && pk.rect.bottom}, load ${Math.round(loadRect.top)}-${Math.round(loadRect.bottom)}]`);
+    const loadRect = await ev(`JSON.stringify(document.querySelector("#crate-lib .disk[data-id=" + JSON.stringify(__cat.inserted()) + "]").getBoundingClientRect())`).then(JSON.parse);
+    ok(!!pk && loadRect.height > 0 && pk.rect.top >= 0 && (pk.rect.bottom <= loadRect.top + 1 || pk.rect.top >= loadRect.bottom - 1), `it sits beside the game's row, on the window, not over it   [prompt ${pk && pk.rect.top}-${pk && pk.rect.bottom}, load ${Math.round(loadRect.top)}-${Math.round(loadRect.bottom)}]`);
     await click("#screen-shell");
     ok((await pick()) === null, "a click outside closes it");
     await click("#btn-load");
@@ -2002,12 +2021,13 @@ async function runRig() {
     section("J2. the corner: the ports, the cable, the drive's lamps and the bezel");
     /* 🆕 2026-10-05 — PHASE 5b (his rulings, layout only) */
     const ROW = JSON.parse(await ev(`JSON.stringify((function () {
-      var ids = ["deck-start", "deck-dir", "reset-split", "c64-pause", "c64-full", "c64-help"];
+      /* 🔄 2026-12-10 — Start is drawn only when it is Run (his double-click ruling), so the row is read without it */
+      var ids = ["deck-dir", "reset-split", "c64-pause", "c64-full", "c64-help"];
       var c = ids.map(function (id) { var e = document.getElementById(id), b = e.getBoundingClientRect(); return { id: id, p: e.parentNode.id, y: b.top + b.height / 2, l: b.left, r: b.right }; });
       return { c: c, label: document.getElementById("c64-pause-label").textContent.replace(/\u00a0/g, " ") }; })())`));
     const ys = ROW.c.map((x) => x.y);
     ok(ROW.c.every((x) => x.p === "deck-top") && Math.max(...ys) - Math.min(...ys) <= 14 && ROW.c.every((x, i) => i === 0 || x.l >= ROW.c[i - 1].r - 1),
-       `5b: ONE control row: Start, Directory, Reset ▾, Pause Game, Full Screen, Help, left to right   [centres ${ys.map(Math.round).join(",")}]`);
+       `5b: ONE control row: Directory, Reset ▾, Pause Game, Full Screen, Help, left to right   [centres ${ys.map(Math.round).join(",")}]`);
     ok(ROW.label === "Pause Game", `5b: Pause is labelled Pause Game   [${ROW.label}]`);
     const PORTS = () => ev(`JSON.stringify((function () {
       var one = function (id) { var e = document.getElementById(id), cs = getComputedStyle(e), lab = getComputedStyle(e.querySelector(".c64-part__label"));
@@ -2269,7 +2289,7 @@ async function runRig() {
         .map(function (k) { return k.id || k.className.split(" ")[0]; }).join(","); };
       return { top: row("deck-top"), side: row("c64-side") }; })())`));
     ok(L.gone && L.fast !== "none" && L.deckTop !== "none"
-       && PAR.top === "deck-start,deck-dir,reset-split,c64-pause,c64-full,c64-help"
+       && /^(deck-start,)?deck-dir,reset-split,c64-pause,c64-full,c64-help$/.test(PAR.top)   /* 🔄 2026-12-10: Start shows only as Run */
        && /^c64-power,btn-fastload,c64-port1,c64-port-hint,c64-port-line,c64-port2,c64-arrows,btn-eject(,side-swap)?$/.test(PAR.side),
        `5b: full screen matches regular: both rows in the strip, in the same order, Fast Load and Reset included   [${PAR.top} / ${PAR.side}]`);
     ok(L.label === "Exit Full Screen", `the Full Screen part reads Exit Full Screen   [${L.label}]`);
@@ -2348,7 +2368,7 @@ async function runRig() {
     let hp = await helpOf();
     ok(tHelpOpen >= 0 && hp && hp.paused === true && fH1 === fH0, `Help opens and pauses the machine: the clock stops   [${took(tHelpOpen)}, ${fH1 - fH0} frames]`);
     const keysNamed = await ev("JSON.stringify(__cat.corner().keys)").then(JSON.parse);
-    ok(!!hp && [keysNamed.arrows, keysNamed.port, keysNamed.reset, "Ctrl", "Left Alt", "Tab", "Esc", "Insert Disk", "Load", "Eject", "Pause", "Full Screen", "Power"].every((w) => hp.text.includes(w)),
+    ok(!!hp && [keysNamed.arrows, keysNamed.port, keysNamed.reset, "Ctrl", "Left Alt", "Tab", "Esc", "Double-click a game", "Play", "Eject",   /* 🔄 2026-12-10: Insert and Load are gone */ "Pause", "Full Screen", "Power"].every((w) => hp.text.includes(w)),
        `the sheet covers how to use it and every special key, named from the hub's own constants   [${keysNamed.arrows}/${keysNamed.port}/${keysNamed.reset}]`);
     const hpBox = JSON.parse(await ev(`JSON.stringify((function () { var b = document.getElementById("c64-help-panel").getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right, W: innerWidth, H: innerHeight }; })())`));
     ok(hpBox.t >= 0 && hpBox.l >= 0 && hpBox.b <= hpBox.H && hpBox.r <= hpBox.W, `it fits on one screen   [${Math.round(hpBox.r - hpBox.l)}x${Math.round(hpBox.b - hpBox.t)} in ${hpBox.W}x${hpBox.H}]`);
@@ -2382,6 +2402,74 @@ async function runRig() {
     await ev("__cat.full(false)");
     await until("!__cat.machine().full", 3000);
 
+    /* --- R2. a double-click inserts AND loads (his ruling, 2026-12-10) -------- */
+    section("R2. a double-click on a game puts it in and loads it; Insert, Swap and Load are not drawn");
+    {
+      const undrawn = JSON.parse(await ev(`JSON.stringify(["btn-insert", "btn-load", "side-swap", "btn-eject"].map(function (id) {
+        var r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; }))`));
+      ok(undrawn[0] === false && undrawn[1] === false && undrawn[2] === false && undrawn[3] === true,
+         `the corner draws no Insert, Load or Swap; [control] Eject is still drawn   [${undrawn.join(",")}]`);
+      const rowSel = (id) => "#crate-lib .crate__pile .disk[data-id=" + JSON.stringify(id) + "]";
+      const dbl = async (id) => {
+        /* ⚠️ measured: a row scrolled into view and measured AT ONCE was hit as the
+           list behind it (the list scrolls, and its rows print, after the call), so
+           the double-click went to the pile. Scroll, let it settle, re-measure, and
+           only click where the row itself is what the point hits. */
+        await ev(`(function (el) { if (el) el.scrollIntoView({ block: "center" }); return 1; })(document.querySelector(${JSON.stringify(rowSel(id))}))`);
+        await wait(700);
+        const r = JSON.parse(await ev(`JSON.stringify((function (el) { if (!el) return null;
+          var b = el.getBoundingClientRect(), x = Math.round(b.left + b.width / 2), y = Math.round(b.top + b.height / 2);
+          var hit = document.elementFromPoint(x, y); return { x: x, y: y, on: !!hit && el.contains(hit) }; })(document.querySelector(${JSON.stringify(rowSel(id))})))`));
+        if (!r) throw new Error("no row for " + id);
+        if (!r.on) throw new Error("the row for " + id + " is not what a click there would hit");
+        for (const n of [1, 2]) {
+          wc.sendInputEvent({ type: "mouseDown", x: r.x, y: r.y, button: "left", clickCount: n });
+          await wait(30);
+          wc.sendInputEvent({ type: "mouseUp", x: r.x, y: r.y, button: "left", clickCount: n });
+          await wait(60);
+        }
+      };
+      const pickR = () => ev("JSON.stringify(__cat.pick())").then(JSON.parse);
+      if (await ev("__cat.inserted() !== null")) { await click("#btn-eject"); await idle(); }
+      await ev("__cat.autoLoad(true)");
+
+      /* one entry: in, loaded and run, with no other click */
+      await clearScreen();
+      await dbl(rid(RIG_ONE));
+      const tIn = await until(`__cat.inserted() === ${JSON.stringify(rid(RIG_ONE))}`, 60000);
+      const tRan = await untilScreen((r) => r.includes("RIG ONE RAN"), 120000);
+      await idleLoad();
+      ok(tIn >= 0 && tRan >= 0, `double-click: the game went in, loaded and ran, with nothing else pressed   [${took(tIn)} / ${took(tRan)}]`);
+
+      /* a manual on the disk: the Game / Manual choice opens by the game's own row */
+      await dbl(rid(RIG_CHOICE));
+      await until(`__cat.inserted() === ${JSON.stringify(rid(RIG_CHOICE))}`, 60000);
+      const tPick = await until("!!__cat.pick()", 15000);
+      const pc = await pickR();
+      ok(tPick >= 0 && pc && pc.options.length === 3 && /\bdisk\b/.test(String(pc.anchor)),
+         `a disk with choices: the choice opens by itself, beside the game's row   [${pc && pc.options.map((o) => o.label).join(" | ")}; anchor ${pc && pc.anchor}]`);
+      if (pc) { await click(".c64-pick__cancel"); await wait(300); }
+
+      /* a set of three: double-click the game in the drive again to choose a disk */
+      await dbl(rid(RIG_TRIO));
+      await until(`__cat.inserted() === ${JSON.stringify(rid(RIG_TRIO))}`, 60000);
+      await idleLoad();
+      await clearScreen();
+      await type('PRINT "INSERT DISK 2"\n');
+      const tHint = await until(`!!document.querySelector(${JSON.stringify(rowSel(rid(RIG_TRIO)) + ".is-media-hint")})`, 15000);
+      ok(tHint >= 0, `when the screen asks for another disk, the game in the drive is what shimmers   [${took(tHint)}]`);
+      await dbl(rid(RIG_TRIO));
+      const tSet = await until("!!__cat.pick() && __cat.pick().title === 'Put in the drive:'", 10000);
+      const ps = await pickR();
+      ok(tSet >= 0 && ps.options.length === 3, `and a double-click on it offers the set's disks   [${ps && ps.options.map((o) => o.label + (o.lit ? "*" : "")).join(" | ")}]`);
+      if (ps) { await click(".c64-pick__cancel"); await wait(300); }
+      ok(!(await ev(`!!document.querySelector(${JSON.stringify(rowSel(rid(RIG_TRIO)) + ".is-media-hint")})`)),
+         "clicking the shimmering game ends its shimmer");
+
+      await ev("__cat.autoLoad(false)");
+      await click("#btn-eject"); await idle();
+    }
+
     /* --- S. the deck's groups (2026-10-02, Chat's item 8) ---------------------- */
     section("S. the deck's buttons in etched groups: Start, and Directory");
     const groups = await ev("JSON.stringify(__cat.corner().groups)").then(JSON.parse);
@@ -2394,8 +2482,9 @@ async function runRig() {
     const etch = JSON.parse(await ev(`JSON.stringify(["deck-start", "deck-dir"].map(function (id) {
       var g = document.getElementById(id), s = getComputedStyle(g), l = getComputedStyle(g.querySelector(".deck-group__label"));
       return { border: s.borderTopStyle, w: s.borderTopWidth, label: l.display, shown: g.getBoundingClientRect().width > 0 }; }))`));
-    ok(etch.every((e) => e.border === "solid" && parseFloat(e.w) > 0 && parseFloat(e.w) <= 1 && e.label !== "none" && e.shown),
-       `each group is drawn as an etched outline with its label   [${JSON.stringify(etch)}]`);
+    /* 🔄 2026-12-10 — Start is not drawn until there is a Run to press (his double-click ruling) */
+    ok(etch.every((e) => e.border === "solid" && parseFloat(e.w) > 0 && parseFloat(e.w) <= 1 && e.label !== "none") && !etch[0].shown && etch[1].shown,
+       `each group is drawn as an etched outline with its label; Start only when it is Run   [${JSON.stringify(etch)}]`);
 
     /* --- P3. the corner's own screen hunt (2026-09-25) ---------------------------
        His rulings: the hunt keeps going until it finds the screen, WITHOUT slowing

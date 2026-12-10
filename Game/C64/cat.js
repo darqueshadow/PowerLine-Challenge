@@ -518,6 +518,8 @@
       /* 🔄 2026-10-07 (his ruling) — in the corner a click keeps the keyboard in the
          LIST (Up/Down/Enter work next); any other key still goes to the C64 */
       b.addEventListener("click", function () { if (MACHINE) { select(disk, true); focusListRow(disk); } else select(disk); });
+      /* 🆕 2026-12-10 (his ruling) — a double-click puts it in and loads it */
+      b.addEventListener("dblclick", function () { if (MACHINE) insertAndLoad(disk); });
       /* ⌨ Arrow keys flip through the pile, which is what a stack of records
          wants. 🚫 Not a global handler: the hub's terminal owns the keyboard
          (blind typing a LOAD command is a first-class surface), so this fires
@@ -1188,12 +1190,55 @@
      then they stop for the rest of this visit and never come back. Typing is
      untouched — this only adds a class. 🚫 No red or yellow (NB: those mean
      flags), so it is the C64's own light blue; the look is in cat.css. */
+  /* 🔄 2026-12-10 — with Insert and Load gone, the first thing to do is pick a
+     game, so it is the GAME LIST that shimmers now, until the first insert or
+     the first key typed into the machine. */
   var loadHintDone = false;
   function loadHint(on) {
-    if (loadHintDone) return;
+    if (loadHintDone || !crateLib) return;
     if (!on) loadHintDone = true;
-    btnLoad.classList.toggle("is-shimmer", !!on);
-    btnList.classList.toggle("is-shimmer", !!on);
+    crateLib.classList.toggle("is-shimmer", !!on);
+  }
+
+  /* 🆕 2026-12-10 — ONE STEP: IN, AND LOADING (his ruling): "when a disk/tape
+     is inserted in the C64, the game should automatically load", with a choice
+     of game or manual when the disk has one, and "if the disk/tape is double
+     clicked, automatically insert" — so the Insert, Swap and Load buttons are
+     gone from the corner. A double-click (or Enter in the list) puts the game
+     in; once it is in, Load runs exactly as its button did: the library
+     manifest's Play / Instructions choice, or LOAD"*",8,1 and RUN.
+     A double-click on the game ALREADY IN turns it over (two sides) or opens
+     the side picker (a set of three or more): that is what Swap did.
+     🚫 The buttons stay in the DOM, hidden: the corner's code paths still run
+     through them, and the rigs read them. RIG: autoLoadOff keeps the old
+     insert-only behaviour for the sections written before this ruling. */
+  var autoLoadNext = false, autoLoadOff = false;
+  function rowFor(disk) {
+    return disk && stackLib ? stackLib.querySelector('.crate__pile .disk[data-id="' + cssEsc(disk.id) + '"]') : null;
+  }
+  function insertAndLoad(disk) {
+    if (!MACHINE || busy || !disk) return;
+    loadHint(false);
+    if (inserted && disk.id === inserted.id) {
+      disk = inserted;
+      var n = disk.files ? disk.files.length : 0;
+      if (n === 2) machineSwap((disk.side || 0) === 0 ? 1 : 0);
+      else if (n > 2) pickDisk(rowFor(disk) || crateLib);
+      return;
+    }
+    if (disk !== selected) select(disk, true);
+    autoLoadNext = !autoLoadOff;
+    insertSelected();
+    if (!busy) autoLoadNext = false;   /* nothing went in (switched off, not a C64 disk) */
+  }
+  /* where Load's choice opens, now Load is hidden: above the game's own row */
+  function loadAnchor() {
+    if (btnLoad.offsetParent) return btnLoad;
+    var row = rowFor(inserted);
+    /* the game's row may be scrolled out of the list: bring it back first, or the
+       choice would open off the window, above a row nobody can see */
+    if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+    return row || crateLib || btnLoad;
   }
 
   /* 🆕 2026-12-09 — THE MEDIA HINT (his ask: "when it comes time to insert disk
@@ -1206,15 +1251,18 @@
      swap button; otherwise Insert. A tape already in plays by itself, so a
      PRESS PLAY then needs nothing. Clicking the shimmering button ends it until
      the machine asks again. */
+  /* 🔄 2026-12-10 — THE BUTTONS ARE GONE (his ruling: a double-click on a game
+     puts it in and loads it), so the hint points at what to double-click: the
+     game in the drive when it has another side to turn to, else the list. */
   var mediaWant = "", mediaNudge = false, mediaDismissed = false;
   function paintMediaHint() {
     var want = mediaWant || (mediaNudge && !inserted ? "disk" : "");
     var targets = [];
-    if (!mediaDismissed && MACHINE && machineStarted) {
-      if (want === "tape" && !(inserted && medium === "tape")) targets = [btnInsert];
+    if (!mediaDismissed && MACHINE && machineStarted && crateLib) {
+      if (want === "tape" && !(inserted && medium === "tape")) targets = [crateLib];
       else if (want === "disk") {
-        var swaps = sideSwap.hidden ? [] : Array.prototype.slice.call(sideSwap.querySelectorAll("button:not(:disabled)"));
-        targets = swaps.length ? swaps : [btnInsert];
+        var row = inserted && inserted.files && inserted.files.length > 1 ? rowFor(inserted) : null;
+        targets = [row || crateLib];
       }
     }
     Array.prototype.forEach.call(document.querySelectorAll(".is-media-hint"), function (el) {
@@ -1318,6 +1366,8 @@
       btnLoad.textContent = "Run";
     }
     btnLoad.classList.toggle("is-next", !!(MACHINE && loadMode === "run"));
+    /* 🆕 2026-12-10 — the corner's Start group shows only when there is a Run to press */
+    if (MACHINE && deckStart) deckStart.classList.toggle("is-gone", loadMode !== "run");
     paintDir();
     paintLever();
     paintDatasette();
@@ -1488,7 +1538,7 @@
   }
 
   function chooseEntry(entry) {
-    if (entry.text !== undefined) { showPickText(btnLoad, entry); return; }
+    if (entry.text !== undefined) { showPickText(loadAnchor(), entry); return; }
     loadThenRun(loadCmdFor(entry.file));
   }
 
@@ -1507,8 +1557,8 @@
     }
     var ch = choicesOf(inserted);
     if (ch.length > 1) {
-      if (!pickEl.hidden && pickAnchor === btnLoad) { closePick(true); return; }
-      openPick(btnLoad, "Load " + inserted.displayName + ":", ch.map(function (e) {
+      if (!pickEl.hidden && pickAnchor === loadAnchor()) { closePick(true); return; }
+      openPick(loadAnchor(), "Load " + inserted.displayName + ":", ch.map(function (e) {
         return { label: e.label, onPick: function () { chooseEntry(e); } };
       }));
       return;
@@ -1666,12 +1716,16 @@
         if (!err.byPowerOff) write("could not insert " + disk.displayName.toUpperCase() + ": " + err.message, "err");
       })
       .then(function () {
+        /* 🆕 2026-12-10 — in by a double-click (or Enter): load it now, as Load did */
+        var go = autoLoadNext && inserted === disk;
+        autoLoadNext = false;
         led.classList.remove("on");
         if (!driveBay.classList.contains("is-failed")) paintDrive(null);
         setBusy(false);
         ready();
         renderBox();
         focusMachine();
+        if (go) pressLoad();
       });
   }
 
@@ -2053,7 +2107,7 @@
         moveHighlight(e.key === "ArrowDown" ? 1 : -1);
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (!busy && selected && !btnInsert.disabled) btnInsert.click();
+        if (!busy && selected) insertAndLoad(selected);   /* 🔄 2026-12-10: in, and loading */
       }
     });
     document.addEventListener("mousedown", function () { playerActed = true; }, true);
@@ -3876,6 +3930,9 @@
       return !!d;
     },
     insert: insertSelected,
+    /* 🆕 2026-12-10 — RIG-ONLY: the sections written before his "double-click
+       inserts and loads" ruling switch the auto-load off; §R switches it on */
+    autoLoad: function (on) { autoLoadOff = !on; return !autoLoadOff; },
     eject: ejectDisk,
     inserted: function () { return inserted ? inserted.id : null; },
     devUnlocked: function () { return devUnlocked; },
