@@ -1196,6 +1196,38 @@
     btnList.classList.toggle("is-shimmer", !!on);
   }
 
+  /* 🆕 2026-12-09 — THE MEDIA HINT (his ask: "when it comes time to insert disk
+     or tape, put a shimmer on the proper button"). Same look as the Load hint.
+     "When it comes time" is either of:
+       · the machine's own screen asks for one (emu.js cat:wantmedia: PRESS
+         PLAY ON TAPE, INSERT … DISK, TURN … SIDE, and the like);
+       · Load was pressed with nothing in the drive ("no disk in the drive.").
+     The proper button: a two-sided or numbered set already in the drive → its
+     swap button; otherwise Insert. A tape already in plays by itself, so a
+     PRESS PLAY then needs nothing. Clicking the shimmering button ends it until
+     the machine asks again. */
+  var mediaWant = "", mediaNudge = false, mediaDismissed = false;
+  function paintMediaHint() {
+    var want = mediaWant || (mediaNudge && !inserted ? "disk" : "");
+    var targets = [];
+    if (!mediaDismissed && MACHINE && machineStarted) {
+      if (want === "tape" && !(inserted && medium === "tape")) targets = [btnInsert];
+      else if (want === "disk") {
+        var swaps = sideSwap.hidden ? [] : Array.prototype.slice.call(sideSwap.querySelectorAll("button:not(:disabled)"));
+        targets = swaps.length ? swaps : [btnInsert];
+      }
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".is-media-hint"), function (el) {
+      if (targets.indexOf(el) === -1) el.classList.remove("is-media-hint");
+    });
+    targets.forEach(function (el) { el.classList.add("is-media-hint"); });
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".is-media-hint")) {
+      mediaDismissed = true; mediaNudge = false; paintMediaHint();
+    }
+  }, true);
+
   /* A message from the machine frame. Returns true when nothing else should
      look at it. */
   function machineMessage(m) {
@@ -1227,6 +1259,13 @@
     }
     /* 🆕 2026-12-07 — a key typed on the glass (emu.js): the shimmer has done its job */
     if (m.type === "cat:keystroke") { loadHint(false); return true; }
+    /* 🆕 2026-12-09 — the machine's screen asks for a disk or a tape, or stopped asking */
+    if (m.type === "cat:wantmedia") {
+      mediaWant = m.want === "disk" || m.want === "tape" ? m.want : "";
+      mediaDismissed = false;
+      paintMediaHint();
+      return true;
+    }
     /* 🆕 2026-10-04 — a tape LOAD is running, or has stopped (emu.js, from the
        machine's own words): the Datasette's hubs turn and its counter counts */
     if (m.type === "cat:tapemotor") {
@@ -1462,6 +1501,7 @@
     if (!inserted) {
       if (busy) return;
       write("no disk in the drive.", "warn");
+      mediaNudge = true; mediaDismissed = false; paintMediaHint();   /* 🆕 2026-12-09: Insert is the next step */
       focusMachine();
       return;
     }
@@ -1747,7 +1787,7 @@
     sideSwap.hidden = !multi;
     driveSide.hidden = !multi;
     if (MACHINE && selected) paintDetailLine(selected);   /* the side in the drive changed */
-    if (!multi) { driveSide.textContent = ""; return; }
+    if (!multi) { driveSide.textContent = ""; paintMediaHint(); return; }
     var cur = disk.side || 0;
     driveSide.textContent = "Now playing: " + sideLabel(disk, cur);
     var add = function (i, label, lit) {
@@ -1761,7 +1801,7 @@
       b.addEventListener("click", function () { machineSwap(i); });
       sideSwap.appendChild(b);
     };
-    if (disk.files.length === 2) { add(cur === 0 ? 1 : 0, "Swap to " + sideLabel(disk, cur === 0 ? 1 : 0), false); return; }
+    if (disk.files.length === 2) { add(cur === 0 ? 1 : 0, "Swap to " + sideLabel(disk, cur === 0 ? 1 : 0), false); paintMediaHint(); return; }
     /* 🔄 2026-10-01 — three or more: ONE button, and the set in a small picker
        (Chat's handoff), rather than a row of buttons that grows with the set */
     var b = document.createElement("button");
@@ -1772,6 +1812,7 @@
     b.setAttribute("aria-expanded", "false");
     b.addEventListener("click", function () { pickDisk(b); });
     sideSwap.appendChild(b);
+    paintMediaHint();   /* 🆕 2026-12-09: the buttons are new, so the hint goes back on */
   }
 
   var swapSentAt = 0;   /* RIG: when the last cat:swap left for the machine */

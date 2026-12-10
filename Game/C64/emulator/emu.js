@@ -1396,9 +1396,29 @@
     var on = machine.medium === "tape" && screenAt >= 0 && TAPE_WORDS.test(lastRow());
     if (on !== tapeMotor) { tapeMotor = on; toHub({ type: "cat:tapemotor", on: on }); }
   }
+  /* 🆕 2026-12-09 — THE MEDIA PROMPT (his ask: "when it comes time to insert
+     disk or tape, put a shimmer on the proper button"). Read from the machine's
+     own words, the way the tape motor is: the whole text screen, rows joined as
+     the C64 wraps them, so a prompt split over two lines still reads. Said once
+     per change ("" = nothing is being asked for); the HUB picks the button.
+     ⚠️ Text screens only: a prompt a game draws as a picture cannot be read. */
+  var MEDIA_TAPE = /PRESS PLAY ON TAPE|\b(INSERT|PLAY)\b.{0,20}\bTAPE\b/;
+  var MEDIA_DISK = /\b(INSERT|TURN|FLIP|REVERSE|SWAP|CHANGE)\b.{0,24}\b(DISK|DISKETTE|SIDE)\b/;
+  var mediaWant = "";
+  function watchPrompt() {
+    if (paused) return;
+    var H = heap();
+    if (!H || screenAt < 0) return;
+    var t = "";
+    for (var row = 0; row < 25; row++) t += rowText(H, screenAt, row);
+    t = t.replace(/ +/g, " ");
+    var want = MEDIA_TAPE.test(t) ? "tape" : MEDIA_DISK.test(t) ? "disk" : "";
+    if (want !== mediaWant) { mediaWant = want; toHub({ type: "cat:wantmedia", want: want }); }
+  }
   function watchDrive() {
     stuck.timer = setTimeout(watchDrive, 250);
     watchTape();
+    watchPrompt();
     if (screenAt < 0 || paused || relayBusy() || machine.medium === "tape" || !/^SEARCHING FOR /.test(lastRow())) {
       stuck.since = 0; stuck.told = false;
       return;

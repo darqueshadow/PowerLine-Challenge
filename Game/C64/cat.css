@@ -2576,3 +2576,27 @@ html.cat-link #cat { visibility: hidden; }
 .c64-help-panel__keys dt { font-weight: 700; white-space: nowrap; }
 .c64-help-panel__keys dd { margin: 0; }
 .c64-help-panel__close { display: block; margin: 12px 0 0 auto; }
+
+/* 🆕 2026-12-09 — THE MEDIA HINT (cat.js paintMediaHint): when the C64 asks
+   for a disk or a tape, or Load found the drive empty, the proper button gets
+   the Load hint's look (light blue, never red or yellow). It overrides the
+   Insert button's own pulse while it is on. */
+#crates > #btn-insert.btn.btn--insert.is-media-hint, #side-swap .side-btn.is-media-hint {
+  position: relative;
+  overflow: hidden;
+  border-color: #6c62c4;
+  animation: load-hint-glow 2.4s ease-in-out infinite;
+}
+#crates > #btn-insert.btn.btn--insert.is-media-hint::after, #side-swap .side-btn.is-media-hint::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .95) 46%, rgba(160, 190, 255, .7) 53%, transparent 68%);
+  background-size: 250% 100%;
+  animation: load-hint-sweep 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #crates > #btn-insert.btn.btn--insert.is-media-hint, #side-swap .side-btn.is-media-hint { animation: none; box-shadow: 0 2px 0 #9a9068, inset 0 1px 0 #fffdf2, 0 0 0 2px rgba(124, 112, 218, .9); }
+  #crates > #btn-insert.btn.btn--insert.is-media-hint::after, #side-swap .side-btn.is-media-hint::after { animation: none; opacity: 0; }
+}
