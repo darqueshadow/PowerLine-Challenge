@@ -488,6 +488,9 @@ async function runRig() {
        AND loads"; they insert and load as separate steps, so the auto-load is off
        until §R2, which tests it with the person's own double-click */
     await ev("__cat.autoLoad(false)");
+    /* 🆕 2026-12-13 — and saved snapshots are off: the sections test the real LOAD.
+       §R3 switches them on for the rig's own disk. */
+    await ev("__cat.snaps(false)");
     const f0 = await frameNow(); await wait(1000); const f1 = await frameNow();
     ok(f1 - f0 > 20, `[control] the machine is running, not frozen   [${f1 - f0} frames in 1s]`);
     const tRam = await (async () => { const t0 = Date.now();
@@ -2530,6 +2533,67 @@ async function runRig() {
     ok((await untilScreen((r) => toReady(after(r, /^PRINT 3\*3$/))[0] === " 9", 6000)) >= 0, "and the machine carried on as normal");
     await click("#btn-eject");
     await idle();
+
+    /* --- R3. a saved snapshot (his ask, 2026-12-13) ----------------------------
+       🚨 AFTER P3, NOT BEFORE IT, and measured: a save or a restore leaves copies
+       of the C64's RAM in the core's heap (the state buffer), so P3's deliberate
+       re-hunt then finds two screens and, rightly, refuses both. The hub only
+       ever hunts at boot, before any snapshot, so this is the rig's order only. */
+    section("R3. a saved snapshot: the LOAD shows, then the machine is put back as it was once loaded; a wrong one falls back");
+    {
+      const SNAPS = fileURLToPath(new URL("./roms/_snapshots/", import.meta.url));
+      const key = await ev(`__cat.snapKey(${JSON.stringify(rid(RIG_ONE))}, 'LOAD"RIG ONE",8,1')`);
+      const file = join(SNAPS, key + ".snap");
+      const hadList = await ev("JSON.stringify(window.CAT_SNAPS || null)");
+      const dblOne = () => ev(`(function () { var el = document.querySelector("#crate-lib .disk[data-id=" + JSON.stringify(${JSON.stringify(rid(RIG_ONE))}) + "]"); el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); return 1; })()`);
+      try {
+        /* the rig's own disk, loaded and run the slow way, then saved */
+        if (await ev("__cat.inserted() !== null")) { await click("#btn-eject"); await idle(); }
+        await ev(`__cat.select(${JSON.stringify(rid(RIG_ONE))})`);
+        await click("#btn-insert");
+        await until(`__cat.inserted() === ${JSON.stringify(rid(RIG_ONE))}`, 60000); await idle();
+        await clearScreen();
+        await click("#btn-load");
+        await untilScreen((r) => r.includes("RIG ONE RAN"), 120000); await idleLoad();
+        await type('PRINT "SNAP" 6*7\n');
+        await untilScreen((r) => r.some((x) => /^SNAP 42/.test(x)), 10000);
+        const b64 = await ev(`__cat.snapSave().then(function (u) { var o = ""; for (var i = 0; i < u.length; i += 32768) o += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(o); })`);
+        const raw = Buffer.from(b64, "base64");
+        const { gzipSync } = await import("node:zlib");
+        const { mkdirSync } = await import("node:fs");
+        mkdirSync(SNAPS, { recursive: true });
+        writeFileSync(file, gzipSync(raw));
+        ok(raw.length > 50000, `the machine saves: the core's own state, the 1541 included   [${raw.length} bytes]`);
+
+        /* a fresh machine (Eject resets it), then the double-click */
+        await ev(`window.CAT_SNAPS = Object.assign({}, window.CAT_SNAPS || {}, { [${JSON.stringify(key)}]: 1 }); __cat.snaps(true); __cat.autoLoad(true); 1`);
+        await click("#btn-eject"); await idle();
+        await clearScreen();
+        ok(!(await screen()).some((x) => /^SNAP 42/.test(x)), "[control] the fresh machine's screen does not hold the saved PRINT");
+        const t0 = Date.now();
+        await dblOne();
+        const tLoadShown = await untilScreen((r) => r.some((x) => x === 'LOAD"RIG ONE",8,1'), 20000);
+        const tBack = await untilScreen((r) => r.some((x) => /^SNAP 42/.test(x)), 20000);
+        await idle();
+        ok(tLoadShown >= 0 && tBack >= 0 && (await ev("__cat.machine().gameOn")),
+           `with a snapshot, the LOAD is typed where the player sees it, then the machine is put back exactly as saved (its SNAP 42 on screen)   [${Date.now() - t0}ms]`);
+
+        /* [control] a snapshot for another build of the core: refused, said, and the slow LOAD carries on */
+        writeFileSync(file, gzipSync(Buffer.alloc(1234, 7)));
+        await click("#btn-eject"); await idle();
+        await clearScreen();
+        await dblOne();
+        const tSlow = await untilScreen((r) => r.includes("RIG ONE RAN"), 120000);
+        await idleLoad();
+        const said = await ev("document.getElementById('out').textContent");
+        ok(tSlow >= 0 && !(await screen()).some((x) => /^SNAP 42/.test(x)) && /would not load/.test(said),
+           `[control] a snapshot the core would not write (wrong size) is refused, said, and the game loads the slow way   [${took(tSlow)}]`);
+      } finally {
+        try { unlinkSync(file); } catch { /* gone */ }
+        await ev(`window.CAT_SNAPS = ${hadList}; __cat.snaps(false); __cat.autoLoad(false); 1`);
+        if (await ev("__cat.inserted() !== null")) { await click("#btn-eject"); await idle(); }
+      }
+    }
 
     /* --- L. the book reader ---------------------------------------------------
        His ruling, 2026-09-16/17: the shelf in the room opens a reader, and the

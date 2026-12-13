@@ -1431,6 +1431,37 @@
     }
   }
 
+  /* 🆕 2026-12-13 — the core's savestate, read and written (cat:snapsave /
+     cat:snaprestore). This EmulatorJS build has no EmulatorJSGetState (measured:
+     GameManager.getState() throws), so the state is read where the core puts it:
+     save_state_info() answers "size|address|ok", and the bytes are in the heap.
+     Writing goes through GameManager.loadState, which this build does have.
+     🚨 A save or a restore leaves COPIES of the C64's RAM in the heap (the state
+     buffer), so a screen hunt run AFTER one finds two screens and refuses both
+     (measured: verify-c64 §P3 went red with §R3 before it). Harmless here: the
+     screen is found at boot, before any snapshot, and never hunted again. 🚫 Do
+     not add a re-hunt that can run after a restore without dealing with this. */
+  function stateInfo() {
+    var G = window.EJS_emulator && window.EJS_emulator.gameManager, M = G && G.Module;
+    if (!M || typeof M._save_state_info !== "function" || typeof M.UTF8ToString !== "function") throw new Error("this build cannot save the machine");
+    if (typeof M._supports_states === "function" && !M._supports_states()) throw new Error("this core cannot save the machine");
+    var p = M.UTF8ToString(M._save_state_info()).split("|");
+    return { G: G, M: M, size: Number(p[0]), at: Number(p[1]), ok: p[2] === "1" };
+  }
+  function snapState() {
+    var s = stateInfo();
+    if (!s.ok || !(s.size > 0)) throw new Error("the core would not save the machine");
+    return new Uint8Array(s.M.HEAPU8.subarray(s.at, s.at + s.size));
+  }
+  function restoreState(bytes) {
+    var u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    var s = stateInfo();
+    if (u.length !== s.size) throw new Error("the snapshot is for a different build of the c64 (" + u.length + " bytes, this one saves " + s.size + ")");
+    s.G.loadState(u);
+    stuck.since = 0; stuck.told = false;
+    return frames(10);
+  }
+
   /* a cheap signature of the screen, to notice when it has stopped changing */
   function screenSig() {
     var H = heap();
@@ -1675,6 +1706,24 @@
         toHub({ type: took === null ? "cat:warpfailed" : "cat:warped",
                 on: took === "disk", value: took,
                 reason: took === null ? "this build exposes no settings interface" : "" });
+        break;
+      /* 🆕 2026-12-13 — SAVED SNAPSHOTS (his ask: "the user clicks on the game,
+         and we see the game load, but not have to sit there for >3 minutes").
+         A game is loaded the slow way ONCE, on the laptop, by make-snapshots.mjs,
+         and the whole machine is saved (the core's own savestate, which includes
+         the 1541). Everyone after that gets the machine as it was, in a moment.
+         🚨 THE CORE'S OWN SIZE IS THE COMPATIBILITY CHECK: a savestate is only
+         good for the core build that wrote it, and a different build (or a
+         different drive setting) has a different state size. A snapshot whose
+         size is not the size this core would write now is refused, and the hub
+         loads the slow way instead. Enqueued: it takes the machine's turn. */
+      case "cat:snapsave":
+        enqueue(function () { return snapState(); })
+          .then(function (s) { toHub({ type: "cat:snapsaved", bytes: s }); }, fail("cat:snapfailed"));
+        break;
+      case "cat:snaprestore":
+        enqueue(function () { return restoreState(m.bytes); })
+          .then(function () { toHub({ type: "cat:snaprestored", frame: frameNow() }); }, fail("cat:snaprestorefailed"));
         break;
       /* a key the HUB received while it had focus, passed on so it is not lost */
       case "cat:key":

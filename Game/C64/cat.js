@@ -2125,6 +2125,43 @@
      crack looks like from out here, and the right response is to do nothing.
      🚫 It must also stay silent on a FAILED load — a failed LOAD"*",8,1 leaves
      READY. on screen, so the drive is asked too, via the lamp state. */
+  /* 🆕 2026-12-13 — SAVED SNAPSHOTS (his ask: "the user clicks on the game, and
+     we see the game load, but not have to sit there for >3 minutes").
+     make-snapshots.mjs loads each game the slow way once, on the laptop, and
+     saves the whole machine to roms/_snapshots/<key>.snap (gzip), listing it in
+     roms/_snapshots/index.js (window.CAT_SNAPS = { key: bytes }). They live
+     under roms/ on purpose: a snapshot holds the game's own code, so it is
+     ignored by git exactly as the disk images are, and it ships on the release
+     with them ((PCL)\Game\ is on the ship list).
+     The key is the title AND the command, so Play and Instructions each have
+     their own; only side A / disk 1 (a game starts there). No list, no file, or
+     a snapshot the core refuses: the LOAD simply carries on the slow way. */
+  var SNAP_DIR = "roms/_snapshots/";
+  var SNAP_SHOW_MS = 1400;   /* how long the player sees SEARCHING / LOADING first */
+  var snapsOn = true;        /* RIG: make-snapshots.mjs switches them off */
+  function snapKey(disk, cmd) {
+    return String(disk.id) + "__" + String(cmd).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  }
+  function loadSnapList() {
+    if (!MACHINE || window.CAT_SNAPS) return;
+    var s = document.createElement("script");
+    s.src = SNAP_DIR + "index.js?t=" + Date.now();
+    s.onerror = function () { s.remove(); };   /* no snapshots here: every game loads the slow way */
+    document.head.appendChild(s);
+  }
+  /* a promise of the snapshot's bytes, or null when there is none to use */
+  function snapFor(disk, cmd) {
+    var list = window.CAT_SNAPS;
+    if (!snapsOn || !MACHINE || !disk || !list || (disk.side || 0) !== 0) return null;
+    var key = snapKey(disk, cmd);
+    if (!list[key] || typeof DecompressionStream !== "function") return null;
+    return fetch(SNAP_DIR + encodeURIComponent(key) + ".snap")
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.blob(); })
+      .then(function (b) { return new Response(b.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); })
+      .then(function (ab) { return new Uint8Array(ab); })
+      .catch(function () { return null; });
+  }
+
   function loadThenRun(cmd) {
     if (busy) return;
     var disk = inserted;
@@ -2138,16 +2175,32 @@
        and hubs are the tape's. The next disk Load clears a blink, too. */
     var onDisk = medium !== "tape";
     paintDrive(onDisk ? "loading" : null);
+    /* 🆕 2026-12-13 — A SAVED SNAPSHOT, WHEN THERE IS ONE (snapFor). The LOAD is
+       still typed, so the player sees the machine start to load; a moment later
+       the whole machine is put back as it was once that game had loaded. No
+       snapshot, or one this core refuses, and the LOAD just carries on. */
+    var snapBytes = snapFor(disk, cmd);
+    var awaitReady = function () { return machineCall({ type: "cat:awaitready", ms: 120000 }, ["cat:atready"], 130000); };
     machineCall({ type: "cat:type", text: String(cmd) + "\n" }, ["cat:typed", "cat:typefailed"], 30000)
       .then(function (m) {
         if (m.type !== "cat:typed") throw new Error(String(m.reason || "no reason given"));
-        return machineCall({ type: "cat:awaitready", ms: 120000 }, ["cat:atready"], 130000);
+        if (!snapBytes) return awaitReady();
+        return Promise.all([snapBytes, new Promise(function (r) { setTimeout(r, SNAP_SHOW_MS); })]).then(function (got) {
+          if (!got[0] || seq !== resetSeq) return awaitReady();
+          return machineCall({ type: "cat:snaprestore", bytes: got[0] }, ["cat:snaprestored", "cat:snaprestorefailed"], 15000)
+            .then(function (x) {
+              if (x.type === "cat:snaprestored") return { snap: true };
+              write("the saved start would not load (" + String(x.reason || "no reason given") + "), so it is loading the slow way.", "dim");
+              return awaitReady();
+            });
+        });
       })
       .then(function (m) {
         /* 🆕 2026-10-04 — a reset came in while this waited (F12, or the stuck
            drive). The READY. it saw is the boot screen's: no RUN, and the
            reset says its own words. */
         if (seq !== resetSeq) return false;
+        if (m.snap) return true;   /* 🆕 2026-12-13: the game is going, from its snapshot */
         /* 🔄 2026-09-25 — NO SILENT FAILURES (his ruling). The machine now says
            WHY it is not at READY., and every "no" but one is said out loud. Only
            "started" is quiet-ish, because it is the right outcome: the game
@@ -2784,6 +2837,7 @@
   }
 
   function setupMachineDeck() {
+    loadSnapList();   /* 🆕 2026-12-13: the saved snapshots, if this copy has any */
     /* 🆕 2026-10-04 — THE CORNER'S OWN FLAG (his rulings, Phase 1: every change
        is corner only). cat.css scopes the corner's layout to #cat.is-corner, so
        the ordinary hub, which shares this page, never sees it. */
@@ -3933,6 +3987,24 @@
     /* 🆕 2026-12-10 — RIG-ONLY: the sections written before his "double-click
        inserts and loads" ruling switch the auto-load off; §R switches it on */
     autoLoad: function (on) { autoLoadOff = !on; return !autoLoadOff; },
+    /* 🆕 2026-12-13 — SAVED SNAPSHOTS. For make-snapshots.mjs and the rig:
+       switch them off (to load the slow way and save), the commands the game in
+       the drive can be loaded with (the same ones Load types, by choice), load
+       one of them, and save the machine as it is now (the core's bytes). */
+    snaps: function (on) { snapsOn = !!on; return snapsOn; },
+    snapList: function () { return window.CAT_SNAPS || null; },
+    snapKey: function (id, cmd) { return snapKey({ id: id }, cmd); },
+    loadCmds: function () {
+      if (!inserted) return [];
+      var ch = choicesOf(inserted).filter(function (e) { return e.file; });
+      if (!ch.length) return [{ label: "", cmd: btnLoad.dataset.cmd }];
+      return ch.map(function (e) { return { label: e.label, cmd: loadCmdFor(e.file) }; });
+    },
+    loadCmd: function (cmd) { loadThenRun(cmd); return true; },
+    snapSave: function () {
+      return machineCall({ type: "cat:snapsave" }, ["cat:snapsaved", "cat:snapfailed"], 15000)
+        .then(function (m) { if (m.type !== "cat:snapsaved") throw new Error(String(m.reason || "no reason given")); return m.bytes; });
+    },
     eject: ejectDisk,
     inserted: function () { return inserted ? inserted.id : null; },
     devUnlocked: function () { return devUnlocked; },
