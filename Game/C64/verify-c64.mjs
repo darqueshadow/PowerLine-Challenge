@@ -1538,9 +1538,13 @@ async function runRig() {
     ok(!!pk && pk.options.map((o) => o.label).join("|") === "Play|Instructions|Notes" && /\bdisk\b/.test(String(pk.anchor)),
        `Load opens the prompt with exactly the manifest's entries   [${pk ? pk.options.map((o) => o.label).join("|") : "none"}]`);
     ok(!!pk && !pk.options.some((o) => /PART/.test(o.label)), "and nothing else off the disk (RIG PART is on it, and is not offered)");
-    const loadRect = await ev(`JSON.stringify(document.querySelector("#crate-lib .disk[data-id=" + JSON.stringify(__cat.inserted()) + "]").getBoundingClientRect())`).then(JSON.parse);
-    ok(!!pk && loadRect.height > 0 && pk.rect.top >= 0 && (pk.rect.bottom <= loadRect.top + 1 || pk.rect.top >= loadRect.bottom - 1), `it sits beside the game's row, on the window, not over it   [prompt ${pk && pk.rect.top}-${pk && pk.rect.bottom}, load ${Math.round(loadRect.top)}-${Math.round(loadRect.bottom)}]`);
-    await click("#screen-shell");
+    /* 🔄 2026-12-14 (his ruling) — the choice sits IN FRONT OF THE MONITOR, centred on the glass */
+    const glass = await ev(`JSON.stringify(document.getElementById("screen-shell").getBoundingClientRect())`).then(JSON.parse);
+    const pcx = pk ? (pk.rect.left + pk.rect.right) / 2 : -1, pcy = pk ? (pk.rect.top + pk.rect.bottom) / 2 : -1;
+    ok(!!pk && Math.abs(pcx - (glass.left + glass.width / 2)) < 3 && Math.abs(pcy - (glass.top + glass.height / 2)) < 3 && pk.rect.width >= 280,
+       `it sits in front of the monitor, centred on the glass, and bigger   [prompt centre ${Math.round(pcx)},${Math.round(pcy)}, glass ${Math.round(glass.left + glass.width / 2)},${Math.round(glass.top + glass.height / 2)}, ${pk && Math.round(pk.rect.width)} wide]`);
+    /* outside = the drive, now the prompt covers the middle of the glass */
+    await click("#drive-1541");
     ok((await pick()) === null, "a click outside closes it");
     await click("#btn-load");
     await click("#c64-pick .c64-pick__cancel");
@@ -2406,12 +2410,12 @@ async function runRig() {
     await until("!__cat.machine().full", 3000);
 
     /* --- R2. a double-click inserts AND loads (his ruling, 2026-12-10) -------- */
-    section("R2. a double-click on a game puts it in and loads it; Insert, Swap and Load are not drawn");
+    section("R2. a double-click on a game puts it in and loads it; Swap and Load are not drawn, Insert is (since 2026-12-14)");
     {
       const undrawn = JSON.parse(await ev(`JSON.stringify(["btn-insert", "btn-load", "side-swap", "btn-eject"].map(function (id) {
         var r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; }))`));
-      ok(undrawn[0] === false && undrawn[1] === false && undrawn[2] === false && undrawn[3] === true,
-         `the corner draws no Insert, Load or Swap; [control] Eject is still drawn   [${undrawn.join(",")}]`);
+      ok(undrawn[0] === true && undrawn[1] === false && undrawn[2] === false && undrawn[3] === true,
+         `the corner draws Insert and Eject, and no Load or Swap (his ruling 2026-12-14 brought Insert back)   [${undrawn.join(",")}]`);
       const rowSel = (id) => "#crate-lib .crate__pile .disk[data-id=" + JSON.stringify(id) + "]";
       const dbl = async (id) => {
         /* ⚠️ measured: a row scrolled into view and measured AT ONCE was hit as the

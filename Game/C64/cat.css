@@ -902,9 +902,10 @@ html.cat-link #cat { visibility: hidden; }
      DOM, hidden: the line's words are what the swap button says, and the rigs
      read them there) */
   /* 🔄 2026-12-10 (his ruling) — Insert and Swap are gone: a double-click on a
-     game does both, so Eject takes the whole row */
+     game does both. 🔄 2026-12-14 (his ruling) — INSERT IS BACK beside Eject
+     (it inserts AND loads, as the double-click does); Swap stays gone */
   grid-template-rows: minmax(0, 1fr) repeat(3, auto);
-  grid-template-areas: "lib lib" "shot shot" "ej ej" "drive drive";
+  grid-template-areas: "lib lib" "shot shot" "ins ej" "drive drive";
   gap: clamp(6px, 1vh, 10px) 8px;
 }
 #cat.is-corner:not(.is-full) #detail,
@@ -2439,6 +2440,40 @@ html.cat-link #cat { visibility: hidden; }
   gap: 6px;
 }
 .c64-pick__opt { text-align: left; }
+/* 🆕 2026-12-14 (his yes) — "Esc = Run/Stop" under the Arrows switch: a printed
+   note on the desk, the same key-cap look as the [F2] beside Arrows */
+.c64-escnote {
+  display: block;
+  margin-top: 5px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: clamp(10px, 1.35vh, 13px);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #2b2418;
+  white-space: nowrap;
+}
+/* in full screen the strip has no row to spare (measured: it took the monitor
+   below 80% of the window); Help still says it */
+#cat.is-full .c64-escnote { display: none; }
+.c64-escnote__key {
+  display: inline-block;
+  padding: 0 .4em;
+  border: 1px solid #9a9068;
+  border-radius: 3px;
+  background: linear-gradient(#fffdf2, #e6dcbc);
+  box-shadow: 0 1px 0 #9a9068;
+  color: #2b2418;
+  font-weight: 700;
+}
+/* 🆕 2026-12-14 (his ruling) — the Play / Instructions choice comes up IN FRONT
+   OF THE MONITOR, a little bigger (cat.js placePick, `is-centre`) */
+.c64-pick.is-centre { min-width: 280px; padding: 16px 18px 18px; }
+.c64-pick.is-centre .c64-pick__title { font-size: clamp(14px, 1.9vh, 19px); margin-bottom: 12px; }
+.c64-pick.is-centre .c64-pick__body { gap: 9px; }
+.c64-pick.is-centre .c64-pick__opt { font-size: clamp(14px, 1.9vh, 19px); padding: .65em 1.1em; }
+.c64-pick.is-centre .c64-pick__cancel { font-size: clamp(12px, 1.5vh, 15px); }
 .c64-pick__opt:disabled { opacity: 1; cursor: default; }
 .c64-pick__opt.is-lit {
   color: #2a1c00;
@@ -2557,12 +2592,14 @@ html.cat-link #cat { visibility: hidden; }
    Swap or Load any more. They stay in the DOM (the code paths and the rigs run
    through them) and are simply not drawn. Start comes back only as Run, when a
    load stopped at READY. without RUN. The buttons that are left are bigger. */
-#cat.is-corner #crates > #btn-insert,
 #cat.is-corner #side-swap,
 #cat.is-corner #deck-start.is-gone { display: none !important; }
 #cat.is-corner #deck-top .btn { font-size: clamp(13px, 1.7vh, 17px); padding: .7em 1.15em; }
 #cat.is-corner #deck-top .reset-split__more { padding-left: .55em; padding-right: .55em; }
 #cat.is-corner:not(.is-full) #crates > #btn-eject { font-size: clamp(13px, 1.7vh, 17px); padding-top: .7em; padding-bottom: .7em; }
+/* 🆕 2026-12-14 (his ruling) — a click on the game's PICTURE puts it in too */
+#cat.is-corner #detail-shot[data-insert] { cursor: pointer; }
+#cat.is-corner #detail-shot[data-insert]:hover { box-shadow: 0 0 0 2px rgba(124, 112, 218, .9), 0 0 14px 3px rgba(124, 112, 218, .5); }
 
 /* 🆕 2026-12-07, 🔄 2026-12-10 — THE HINTS (cat.js loadHint, paintMediaHint).
    C64 light blue, never red or yellow (NB: those mean flags). The game list

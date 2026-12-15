@@ -724,6 +724,7 @@
   function select(disk, keepFocus) {
     selected = disk;
     btnInsert.disabled = !disk || disk === inserted;
+    paintShotClick();
     /* on the real C64 a tape goes into a datasette, and the button says so */
     if (MACHINE) btnInsert.textContent = disk && disk.runner === "emulator" && mediumOfDisk(disk) === "tape" ? "Insert Tape" : "Insert Disk";
     renderDetail(disk);
@@ -749,6 +750,7 @@
     slot.classList.toggle("loaded", !!disk);
     btnEject.disabled = !disk;
     btnInsert.disabled = !selected || selected === inserted;
+    paintShotClick();
     paintEjectIcon();
   }
 
@@ -1216,6 +1218,15 @@
   function rowFor(disk) {
     return disk && stackLib ? stackLib.querySelector('.crate__pile .disk[data-id="' + cssEsc(disk.id) + '"]') : null;
   }
+  /* 🆕 2026-12-14 (his ruling) — the game's PICTURE takes a click too, exactly
+     when Insert would: a game picked that is not the one in the drive. A data
+     attribute, because renderDetail rewrites the picture's className. */
+  function paintShotClick() {
+    if (!dShot) return;
+    if (MACHINE && selected && selected !== inserted) dShot.dataset.insert = "1";
+    else delete dShot.dataset.insert;
+  }
+
   function insertAndLoad(disk) {
     if (!MACHINE || busy || !disk) return;
     loadHint(false);
@@ -1462,6 +1473,16 @@
      and drops below only where there is no room above */
   function placePick() {
     if (!pickAnchor || pickEl.hidden) return;
+    /* 🆕 2026-12-14 (his ruling) — the Play / Instructions choice sits IN FRONT
+       OF THE MONITOR, centred on the glass, not beside the game's row */
+    var glass = document.getElementById("screen-shell");
+    if (pickEl.classList.contains("is-centre") && glass && glass.offsetParent) {
+      var g = glass.getBoundingClientRect();
+      var cw = pickEl.offsetWidth, chh = pickEl.offsetHeight;
+      pickEl.style.left = Math.round(Math.max(8, Math.min(g.left + (g.width - cw) / 2, window.innerWidth - cw - 8))) + "px";
+      pickEl.style.top = Math.round(Math.max(8, Math.min(g.top + (g.height - chh) / 2, window.innerHeight - chh - 8))) + "px";
+      return;
+    }
     var r = pickAnchor.getBoundingClientRect();
     var w = pickEl.offsetWidth, h = pickEl.offsetHeight;
     var left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
@@ -1477,7 +1498,7 @@
   function closePick(refocus) {
     if (!pickEl || pickEl.hidden) return;
     pickEl.hidden = true;
-    pickEl.classList.remove("is-lever");
+    pickEl.classList.remove("is-lever", "is-centre");
     pickBody.textContent = "";
     if (pickAnchor) pickAnchor.setAttribute("aria-expanded", "false");
     pickAnchor = null;
@@ -1529,6 +1550,7 @@
   function showPickText(anchor, entry) {
     if (paused || pauseAsk || busy) return;
     closePick();
+    pickEl.classList.add("is-centre");
     var t = document.createElement("div");
     t.className = "c64-pick__text";
     t.textContent = entry.text;
@@ -1561,6 +1583,8 @@
       openPick(loadAnchor(), "Load " + inserted.displayName + ":", ch.map(function (e) {
         return { label: e.label, onPick: function () { chooseEntry(e); } };
       }));
+      pickEl.classList.add("is-centre");
+      placePick();
       return;
     }
     if (ch.length === 1) { chooseEntry(ch[0]); return; }
@@ -3667,7 +3691,15 @@
       submitCommand(b.dataset.cmd);
     });
   });
-  btnInsert.addEventListener("click", function () { if (!busy) insertSelected(); });
+  /* 🔄 2026-12-14 (his ruling) — Insert is back, and in the corner it does what
+     the double-click does: in, and loading. The picture is a second Insert. */
+  btnInsert.addEventListener("click", function () {
+    if (busy) return;
+    if (MACHINE) insertAndLoad(selected); else insertSelected();
+  });
+  if (dShot) dShot.addEventListener("click", function () {
+    if (dShot.dataset.insert && !busy && !paused && !pauseAsk && !btnInsert.disabled) insertAndLoad(selected);
+  });
   /* 🔄 2026-09-25 — in full screen, Eject also leaves it, so the disks show */
   btnEject.addEventListener("click", function () {
     if (busy) return;
@@ -3962,7 +3994,7 @@
           return { label: b.textContent, lit: b.classList.contains("is-lit") };
         }),
         text: (pickBody.querySelector(".c64-pick__text") || {}).textContent || null,
-        rect: (function (r) { return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left) }; })(pickEl.getBoundingClientRect())
+        rect: (function (r) { return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) }; })(pickEl.getBoundingClientRect())
       };
     },
     choices: function (id) {
