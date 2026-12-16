@@ -1,296 +1,188 @@
-# PowerLine Challenge (PLC) — Build Procedure v2.0
+# PowerLine Challenge (PLC) — Build Procedure v2.1
 
-> **STATUS: Adopted with corrections — pending canon drop.** Base draft prepared by **Claude
-> Code** (Systems Integrator); reviewed and adopted by **Claude Chat** with the Session-2
-> corrections applied (hull as a Resource, self-authorizing "ratified/fix-the-audit" framing
-> reworded as ratified-by-Andrew). This is the Technical Manual; it sits under Laws v2.0 and
-> Overview v2.0 and tells Claude Code *how* to build in code. Where it describes current
-> on-disk reality vs. a target architecture, both are labelled explicitly. On Andrew dropping
-> it into Project Knowledge, it **supersedes Build Procedure v1.6**.
+> **STATUS: IN FORCE.** Approved by Andrew on 2026-12-06. Replaces all earlier versions,
+> including the v2.0 drafts, which were never adopted.
 
----
-
-## 1. Scope & Purpose
-
-Build PLC as a clean, modular, **build-system-free** web project (plain HTML/CSS/JS —
-Canvas, SVG, Web Audio; no frameworks). Separate: the **Arcade / PET Terminal hub**; the
-**shared engine + dataset logic**; individual **Cartridges** that plug into the engine; and
-the neutral **Empty Cartridge** used as the base for new Cartridges. This document is
-implementation detail and always defers to the hard rules in Laws v2.0.
+This is the builder's manual: how PLC is put together and how to change it safely. It is the
+one technical document, so it is written for whoever builds (Claude). It always follows the
+**Laws** and the **Overview**. Andrew does not need to read it to run the project.
 
 ---
 
-## 2. Project Structure — Reality vs. Target
+## 1. How PLC is built
 
-**⚠ Current on-disk reality (verified 2026-07):**
+- Plain **HTML, CSS and JavaScript** in the browser: Canvas, SVG, Web Audio. **No frameworks,
+  no build step.**
+- **One public repository**, `darqueshadow/PowerLine-Challenge`. Everything for the games lives
+  under `Game/`.
+- Separate files for HTML, CSS, JS, images, sound and data. Don't embed large assets in code.
+
+## 2. Folder layout (as it really is, Dec 2026)
+
 ```
 Game/
-  index.html                     # hub / PET Terminal main menu
-  core/                          # hub only: main-menu.js, submenu.js
-  assets/  styles/  datasets/    # hub-level shared art / css / csv
+  index.html                 # older main-menu page
+  cat/                       # forwards old links to C64/ (keeps ?cart=<id>)
+  C64/                       # the Arcade hub + the C64 corner
+    index.html               #   the hub's entry page (Fang Rock opens this)
+    disks.js                 #   the list of games the hub can load
+    roms/                    #   classic C64 games: git-ignored, never public
   cartridges/
-    Asteroid Command/files/      # index.html, script.js, style.css, core/{config,data,audio}.js
-    The Aquanaut/files/          # same shape — OWN git repo (see §9)
-    Pitstop/files/               # same shape — shell / stubs only
-    blank/                       # Empty Cartridge template
+    Asteroid Command/files/  # index.html, script.js, style.css, core/, datasets/
+    The Aquanaut/files/      # same shape
+    Egg Timer/files/         # same shape (+ theme.css holds every colour)
+    Pitstop/files/           # same shape
+  blank/                     # old empty template (optional starting point only)
+  assets/ core/ datasets/ styles/   # older hub-level files
+  fangrock-app.json          # tells Fang Rock how to open the Arcade
+docs/decisions.md            # running log of decisions
+Documents/Core Documents/    # these three rule documents
 ```
-*(Amendment A1, 2026-09-15 — also on disk:* `cartridges/Egg Timer/` *, the folder of Egg
-Timer, holding only `CLAUDE.md`, `EGG_TIMER_CONTEXT_PACKET.md` and its
-session launcher. It is a Standalone
-Cartridge (§0.23) at design stage, so there is deliberately no `files/` yet. And the Empty
-Cartridge actually sits at `Game/blank/`, not under `cartridges/`.)*
-Two things diverge from the v1.6 blueprint and from the Topic-5 goal:
-1. **There is no shared `/core` engine.** Each Cartridge carries its **own** copy of
-   `files/core/{config,data,audio}.js`. Core logic is duplicated per Cartridge, not shared.
-2. The v1.6 doc described `/core/{engine.js, hud.js, ui.js}` — **these were never built as
-   shared modules.** The game loop / HUD / UI live inside each Cartridge's `script.js`
-   (Aquanaut's is ~12k lines).
 
-**🎯 Target architecture (Topic 5 — "build once in `/core`"):** extract the shared engine
-capabilities below into a real `Game/core/` that Cartridges consume, so new games inherit
-them instead of re-copying. This is a **migration**, not a greenfield build — the Aquanaut
-is the most complete reference implementation to extract *from*. Do not refactor blindly;
-each extraction is its own authorized handoff.
+Each game's folder also holds its **design file** (e.g. `AQUANAUT_DESIGN.md`,
+`EGG_TIMER_CONTEXT_PACKET.md`, `PITSTOP_DESIGN.md`) and its own `CLAUDE.md` with rules for
+sessions working on it.
 
----
+**There is no shared game engine.** Each game carries its own copy of its core code
+(`files/core/config.js`, `data.js`, `audio.js` and so on). A new game may start from scratch,
+from `blank/`, or from a copy of another game's code, whichever fits the idea best (Laws, Law 7).
+Pulling common pieces into a shared engine is a possible future project, done one approved
+piece at a time, never as a blind refactor.
 
-## 3. Shared Engine Capabilities (`/core` target)
+## 3. Adding a new game
 
-These are the Topic-5 capability gaps — the work that belongs in `/core`, built once.
+1. Andrew OKs the idea and the design (Laws, Law 4).
+2. Create `Game/cartridges/<Name>/` with a **design file** that covers: what the player does,
+   the commands it drills (checked against real PowerLine), what the player protects, what a
+   miss costs, what ends the game, its menu (standard unless Andrew says otherwise), and any
+   open questions.
+3. Build in `files/` using the usual shape: `index.html`, `style.css`, `script.js`, `core/`,
+   `datasets/`.
+4. Include the shared basics (section 5).
+5. Add it to the hub's game list (`Game/C64/disks.js`) **only when Andrew says so**.
 
-### 3.A Impact Zone + Resource system (from §0.9 / §0.22)
-Engine primitives:
-```js
-ImpactZone = {
-  id,                                  // 'hose.gas', 'diver', 'tire.fl', 'fall', ...
-  approach: 'fall' | 'side' | 'rise',  // direction a Target reaches it (direction-agnostic)
-  consequenceType: 'Cumulative' | 'Critical',
-  saveWindow: null | <seconds>,        // Critical grace period; drives the countdown UI
-  resource: { pool: <poolId>, cost: <n> },  // Cumulative: what reaching it draws down
-  terminal: true | false               // does exhausting THIS end the game? (§0.19)
-}
-Resource = { id, max, onZero: 'gameOver' | { stateChange: <name> } }
-```
-- **Grouped Cumulative Zones unify hoses and tires** — the *same* mechanism (ratified,
-  Session 2): *N independent sub-targets, each with per-target HP, terminal when all are
-  destroyed*. Hoses = 3×1 HP (random target selection); tires = 4×3 HP (rotating selection).
-  Model as one grouped-Zone shape:
-  `{ count, hpEach, selection: 'random'|'rotating', terminalWhenAllDestroyed: true }`.
-- **A Resource is not an Impact Zone.** The Aquanaut hull is a **Resource** (§0.22), not a
-  Zone — nothing "reaches" it; it is depleted by Misses/misfires. Its `onZero` is
-  `{ stateChange: 'breach' }` (→ ROV assist), **not** `gameOver`. A naive "any pool at 0 →
-  game over" evaluator would wrongly kill the player on a routine hull breach.
-- **Not every zero is terminal.** The evaluator must honour each item's `terminal` flag.
-- **Misses can draw Resources.** Resource depletion is not only from Impact-Zone contact — a
-  Miss (mistype) may cost a pool where the Cartridge declares it (Asteroid/Aquanaut misfire =
-  1 hull HP).
-- **TFS evaluator:** "check all terminal Zones/Resources — has any `terminal` Cumulative pool
-  hit zero, or any `terminal` Critical Zone fired?" — generic, replaces bespoke game-over
-  logic.
+## 4. Data: spreadsheets to games
 
-### 3.B Attack / consequence state machine + kill-screen layer (from Aquanaut)
-- One shared state machine: `idle → threat-telegraphed → resolved` (save succeeded /
-  consequence applied). **Already built in the Aquanaut** — extract, don't reinvent.
-- Kill-screen presentation is **decoupled from the gameplay canvas** (DOM/CSS overlay,
-  "dolly-mask crossfade"). Reusable component. In the Aquanaut it is a constructed helmet-POV
-  plate with per-creature violent behaviours; terminal words are config-driven and conform to
-  the ratified set **CRUNCH / SNAP / STUNG / FUGU / CRUSHED**. *(FUGU is the pufferfish
-  terminal word — "POISONED" was the attack category; corrected in the audit. CRUSHED names
-  the 3rd-hose crush screen. Both ratified Session 2.)*
-- Random-target selection (which hose breaks) is a generic utility.
+- Andrew's **Excel spreadsheets** are the master copy. Each game exports the sheets it needs as
+  **CSV files** in its `files/datasets/` folder; `core/data.js` loads them.
+- **Settings live in data, not code.** Speeds, timings, score values and similar go in a CSV or
+  in `core/config.js` with a note of where each number came from.
+- CSVs are the source of truth: mirror them exactly, drop what's been removed, check that a
+  change really landed.
+- CSV loading needs a web page served over `http://` (the live site, Fang Rock, or
+  `Start Dev Server.bat`). Asteroid Command also has `Rebuild Offline Data.bat`, which bakes
+  the CSVs into `offline-data.js` so the game opens by double-click. Re-run it after a data
+  change.
+- Claude does the spreadsheet-to-CSV work.
 
-### 3.C Partially-ordered command chain + concurrency validator (from NEMS 500)
-- **Greenfield — nothing to extend.** Pitstop is a shell (`tireDamageThreshold: 0`,
-  pit/tire/fuel "BLOCKED until Overview append", placeholder renderers). No existing
-  command-validation does partial ordering.
-- Build a **partial-order validator**, not a strict sequence: e.g. Shift Change
-  `RCAV → OD → SS → BSEH (must precede CAV SS) → CAV SS`, with `NOTE` insertable any time
-  after `SS`. Some steps are order-locked; others free-floating.
-- Build it **concurrency-ready from the start** (multiple units in one Shift Change box),
-  even before the "batchability" question resolves, to avoid a later rewrite.
-- Make **critical-vs-fixable error** a first-class distinction: some wrong-order entries are
-  silently-broken-but-recoverable (CAV-before-BSEH looks fixed but isn't), others are hard
-  failures — presentation-relevant.
+## 5. The shared basics (how to build them)
 
-### 3.D Data-driven config (not hardcoded)
-- Config/tuning values live in **CSV data files**, so difficulty/tuning changes don't need a
-  code round-trip. The Aquanaut proves the pattern — **16 CSVs** (13 in
-  `files/datasets/Gameplay/` + 3 in `Game_mechanics/`). *(The audit's original "ten CSVs in
-  `dataset/Gameplay/`" has been corrected to 16 and the real path `datasets/`, plural.)*
-- NEMS 500's tire config (3 hits, tunable), Shift Change frequency ratio, and chain
-  definitions should follow the same pattern — currently they are hardcoded placeholders.
-- **`suitDrainInterval` is stale** in the Aquanaut source (no longer wired to live
-  behaviour) — clean it up during extraction; it is not a live rule.
+Asteroid Command (commit `2bde617`, 2026-11-15) is the reference for these.
 
-### 3.E Asset pipeline (mechanics)
-- **Photoreal raster PNG (transparent RGBA)** is the default for characters/creatures/units;
-  **SVG for HUD/UI/chrome/geometry**. Animated subjects use discrete state renders with the
-  engine cross-fading between them. Gemini prompts must avoid SVG vocabulary.
-- File-naming, resolution, folder layout, animation-state and audio-file conventions are
-  **game-level**, defined in each Cartridge's Mini-Game Context Packet — not imposed across
-  Cartridges (Core Law 9). See the Aquanaut's `Aquanaut_Creature_Asset_Contract.md` as a
-  per-Cartridge example, not a system rule.
+- **Standard menu:** START + TRAINER. Attract mode cycles title → high score table → how-to card
+  → title; any key returns to the title. Timings in config, not code.
+- **Game over:** if the score makes the top 10, ask for OASIS# (required) and a name (10
+  characters); Esc skips. The table shows name, score and best rank, **never the OASIS#**.
+- **Drills:** one command type each, at the adaptive pace, no game over, no score, show the
+  right answer on a miss.
+- **Adaptive difficulty:** every run starts at the easiest level; the pace follows performance.
+  No difficulty menu, no starting-level choice.
+- **Pause:** Esc only. (The Aquanaut still also uses P; switch it when that game is next
+  worked on.)
+- **Mute:** one key (M) on the title, menus and pause screen, saved on the computer.
+- **High scores:** saved in the browser on that computer (`localStorage`). Shared high scores
+  are not built.
+- **Developer Mode:** Ctrl + Shift + B → password prompt with a time limit. The password is
+  stored only as a digest (a scrambled fingerprint), never as plain text, because the site is
+  public. A game must not block Ctrl + Shift + B.
+- **Holodeck:** password-protected tester mode (god-mode tools, delete scores). Hidden from
+  normal players.
 
----
+## 6. Game setups: what's hit and what ends the game
 
-## 4. Empty Cartridge ("Blank")
+Each game defines these in its design file and its config, in its own words:
+- what the player protects, how much damage each part can take, and how targets are picked;
+- what a wrong command costs, if anything;
+- **which losses end the game and which don't.** Never assume "anything at zero = game over".
+  (The Aquanaut's hull breach calls the ROV; it does not end the game.)
 
-Neutral, unthemed base: all core gameplay logic, placeholder visuals (green Targets, yellow
-Challenges, blue Command input), no dataset, no theme. Never edited directly. To make a new
-Cartridge: duplicate `cartridges/blank/` → apply theme only through Theme Injection Points
-(§0.18) → keep core logic intact unless an explicit override is given.
+Useful patterns already built (reuse the idea, not necessarily the code):
+- **Grouped parts:** several things to protect, each with its own hits, game over when all are
+  gone (Aquanaut hoses: 3 × 1 hit, random; Pitstop tires: 4 × 3 hits, rotating).
+- **Save window:** a short countdown to type the right command before the hit lands (Aquanaut
+  diver: 3 seconds).
+- **Game-over screen** on its own layer over the game, with config-driven words (Aquanaut:
+  CRUNCH, SNAP, STUNG, FUGU, CRUSHED).
+- **Command chains in order** (Pitstop Shift Change): some steps must be in order, others can go
+  anywhere after a given step. Build the checker to allow several units at once, and treat
+  "looks fixed but isn't" mistakes differently from outright errors.
 
-*(Amendment A1, 2026-09-15: a **Standalone Cartridge** (§0.23) is **not** duplicated from the
-Empty Cartridge. See §5.)*
+## 7. Art and sound
 
----
+- Creatures, characters and units: realistic **PNG with a see-through background**, by Gemini.
+  Animated subjects use separate pictures per pose, with the game fading between them.
+- Menus, HUD and shapes: **SVG**.
+- Gemini prompts for creature art avoid SVG words (they cause cartoon output). Creature art and
+  HUD art are never in the same prompt.
+- File names, sizes and folders are each game's choice, written in its design file.
 
-## 5. Cartridges
+## 8. Checking work before Andrew sees it
 
-Each Cartridge includes `index.html` (container wired to the engine), `style.css` (theme
-visuals), `script.js` (integration + theme logic), an optional `cartridge.json` (id, name,
-themeColors, configOverrides), and a **Mini-Game Context Packet** (§0.21) declaring its
-Impact Zones, Resources, TFS, and conventions. Themes may change visuals/audio/fonts/glow/
-animation; they must not change scoring, dataset logic, challenge generation, or engine code.
+- Several games have **check scripts** ("rigs") next to them, e.g. `verify-egg-timer.mjs`,
+  `verify-cat.mjs` for the hub, `verify-c64` for the C64 corner. Run the relevant ones after a
+  change; don't commit with a failing rig.
+- Take **screenshots** of anything Andrew will see and show them to him with a plain-language
+  description before it goes live.
+- A known flaky check gets one re-run, not a loop.
 
-**Standalone Cartridges** *(amendment A1, 2026-09-15 — §0.23, Core Law 15)*:
-- **Create** the folder fresh under `cartridges/<Name>/`, not from `blank/`. Use the same modular
-  shape as everything else: `files/index.html`, `files/style.css`, `files/script.js`, and
-  `files/core/` and `files/datasets/` as needed.
-- **Build** its mechanic self-contained from its Mini-Game Context Packet. Do **not** use the
-  §3.A Impact Zone / Resource shapes, the §3.B state machine or the §8 Target / Challenge
-  behaviour, and do not carry falling-Target lifecycle assumptions over from another
-  Cartridge's `script.js`. Name things in the Cartridge's own vocabulary (Egg Timer (formerly
-  Whack A CAV): slots, triggers, countdowns, escapes).
-- **Gate:** write no gameplay code until the Packet's open decisions are resolved and Andrew
-  authorizes the build.
-- **Unchanged:** Dataset Handling (§7), where real values come from the Data Sheet or Andrew and
-  are never invented; Modes and Developer Mode on Ctrl + Shift + B (§6); `http://` serving; and
-  hub insertion only when instructed.
-- **Current:** `Egg Timer/`, which is design stage with no `files/`.
+## 9. Publishing (website and Fang Rock)
 
----
+- **The website:** pushing to `main` publishes the site automatically
+  (`.github/workflows/deploy-pages.yml`). The workflow copies only what the games need
+  (code, data, art, sound) and leaves out design files, notes, spreadsheets, scripts and
+  `roms/`, so docs in a game folder don't go public on the site. They are still visible in the
+  public repository, so Law 11 still applies to them.
+- **Order of events:** design → Andrew OKs → build → checks pass → screenshots → Andrew OKs →
+  push to `main` → Andrew tests by opening the game normally.
+- **Push rules (from the repo's root `CLAUDE.md`):** never push without Andrew's OK for that
+  push; push only your own commits, as a prefix of `main`; never reorder `main`. Several
+  sessions share it.
+- **Fang Rock** reads `Game/fangrock-app.json` to open the Arcade window. If the hub's entry page
+  moves, change `entry` there in the same commit.
+- **Never public:** C64 ROMs and disk images, real names or incident details, plain-text
+  passwords, machine-specific paths.
 
-## 6. Modes, Developer Mode & Access
+## 10. Before starting any build
 
-- **Demo Mode** (default in development): Holodeck disabled; Cartridges are demo cartridges.
-- **Publish Mode** (only when instructed): Holodeck enabled, with a "Return to Program"
-  button.
-- **Developer Mode** (§0.15): detect **Ctrl + Shift + B** → timed password prompt → toggles
-  the Blank module / developer testing. Must stay hidden from regular users in non-demo
-  builds. Cartridge shells must not block Ctrl + Shift + B at the shell level.
-- **Placeholder Access Gate (INTERIM — not canon):** a single client-side "Nerva Beacon —
-  Under Construction" login in front of `arcade.html` only. Soft deterrent, **not** a
-  privacy control; separate from Developer Mode. Explicitly removable once Nerva Beacon's
-  real shell exists.
+Read, in order: **Laws → Overview → this Build Procedure → the game's design file and
+`CLAUDE.md` → the request.** Build only what Andrew approved. If something is unclear, or the
+change would touch another game, the hub, Fang Rock or a shared rule, check first and ask.
 
----
+## 11. Known open items (from earlier audits; still to be checked)
 
-## 7. Dataset Handling (Excel → CSV → Game)
-
-Maintain a human-friendly Excel master workbook (sheets = Modules / Challenge Sets). Export
-relevant sheets as CSVs into the Cartridge's `datasets/` tree; `data.js` loads them at
-runtime. CSVs are the **source of truth** (Laws §0.10): mirror exactly, drop what's removed,
-verify saves. CSV loading requires an `http://` server (not `file://`) — use the provided
-dev-server launcher.
-
----
-
-## 8. Target / Challenge / Command Behaviour
-
-- **Target** — visual object; always carries an attached Challenge; they move as one unit.
-- **Challenge** — plain-language request, rendered relative to the Target (theme-dependent).
-- **Command** — correct PowerLine syntax; uses Command Template + Data Pools.
-- **Hit / Miss / Impact Zone** — Hit clears the Target; Miss leaves it active (may cost a
-  Resource); reaching an **Impact Zone** applies that Zone's consequence (§3.A / Overview
-  Impact Logic).
-- **Glow (themed):** silhouette-following, rotates with the object; lives in the Cartridge's
-  theme logic, not the engine.
-
----
-
-## 9. Hosting & Deployment *(Topic 7 — with current-state findings)*
-
-**Intended posture (Topic 7):** GitHub Pages, vanilla stack, no build system; **no approval
-gate** between a push and Pages going live (Code pushes, Andrew checks after). GitHub's role
-is version-history / rollback, **not** a privacy boundary or review gate. A **public repo is
-acceptable**, including the Data Sheet CSVs, which Andrew has assessed as not sensitive —
-*distinct* from Nerva Beacon's operational content, which has its own governance.
-
-**⚠ Current on-disk reality (verified 2026-07) — the intended posture does not yet match
-what exists:**
-1. **There is no unified "PLC repo."** The **only** git repo is *inside* one Cartridge —
-   `The Aquanaut` (`github.com/darqueshadow/The-Aquanaut---Below-The-Black`). The Arcade
-   hub, Asteroid Command, and Pitstop are **not under version control at all**. So "the PLC
-   repo auto-publishing the arcade on push" describes something not yet set up.
-2. **That repo is private right now.** It returns 404 to anonymous access, and its Pages URL
-   404s — i.e. it is not publicly visible and Pages is likely not serving. This contradicts
-   the "public is the posture" framing; the current *state* is private. Andrew should
-   confirm/flip visibility in GitHub Settings if public is intended.
-3. **`main` vs `master` have diverged** — `master` is active (origin/HEAD → master) and
-   ahead; `main` is stale (`4109bce`). A "deploy from branch" Pages config must target the
-   right branch. **One local commit is unpushed** on `master` (the §0.9 kill-screen work).
-4. **Before flipping public,** eyeball the specific CSVs — the data is broader than
-   unit/base/command (there are `hospitals.csv`, `inc_numbers.csv`, `ctas.csv`). Nothing
-   looks sensitive, but re-confirm the "not sensitive" call covers those exact files.
-   **Revisit trigger:** if any Cartridge ever adds real names / real incident data, this
-   Law re-opens.
-
-**Recommended near-term actions (need Andrew's go-ahead — do not change repo settings
-unprompted):** decide on one PLC repo vs. per-Cartridge repos; bring the hub + other
-Cartridges under version control; reconcile `main`/`master` and pick the Pages branch; push
-the outstanding commit; then decide visibility.
-
----
-
-## 10. Build Workflow for Claude Code
-
-Load, in order, before any implementation:
-1. **Laws v2.0** — non-negotiable rules.
-2. **Overview v2.0** — conceptual design & structures.
-3. **Build Procedure v2.0** — this document.
-4. The current working Cartridge/source files.
-5. The specific handoff spec + Andrew's instructions.
-
-Then: follow Laws without deviation; implement only what is confirmed; respect the Impact
-Zone / TFS authorization gate (Core Law 5); route all repo-bound output through Claude Code
-(Core Law 8); report back before touching anything ambiguous or adjacent.
-
-*(Amendment A1, 2026-09-15: for a Standalone Cartridge (§0.23), the gate to respect is the
-**build gate** in Core Law 15, which takes the place of Core Law 5.)*
+- **Asteroid Command (Sept 2026 audit):** double scoring, high scores wiped on launch, and
+  `scoring.csv` not used. No record of fixes; check before relying on these.
+- **The Aquanaut:** `suitDrainInterval` in its config is no longer used; remove it on the next
+  cleanup. Switch pause to Esc only.
+- **Blank Cassette:** broken (no Developer Mode gate, launch path broken).
 
 ---
 
 ## Version History
 
-- **v2.0 · amendment A4 (2026-09-15)** — updated on-disk folder and packet-file paths to reflect the
-  completed Egg Timer rename (folder, packet filename, launcher, shortcut, resume word continue_et).
-  Closes out the rename begun in A2/A3. Appended, not rewritten, per Core Law 13.
-- **v2.0 · amendment A2 (2026-09-15)** — Renamed the Standalone Cartridge from Whack A CAV to
-  Egg Timer per Andrew's decision. Appended, not rewritten, per Core Law 13. No other changes.
-  **Pending, outside this text amendment:** the folder is still `cartridges/Whack A CAV/` on
-  disk, and its Packet is still `WHACK_A_CAV_CONTEXT_PACKET.md`. The move to
-  `cartridges/Egg Timer/` is Claude Code's call on timing. Until then, the §2 and §5 paths
-  above stay as they are, because they name what is really on disk.
-- **v2.0 · amendment A1 (2026-09-15)** — **Appended, not rewritten.** Directed by Andrew and
-  drafted by Claude Code; **reviewed and approved by Claude Chat** (2026-09-15). Matches Laws
-  amendment A1. Added the Standalone Cartridge build rules to §5, with pointers from §4 and §10,
-  and noted the new `Whack A CAV/` folder in the §2 on-disk listing, along with the real location
-  of `Game/blank/`.
-  **Only outstanding item. Known naming collision, logged, not fixed:** "Standalone Cartridge"
-  (§0.23, used throughout this amendment) shares its word with Laws Core Law 7, *PLC runs
-  standalone*, which means independent of Nerva Beacon. The two are unrelated. Nothing is
-  renamed yet. The collision is earmarked for a future Laws cleanup pass, and any rename needs
-  Claude Chat's and Andrew's sign-off.
-- **v2.0** — Base draft by Claude Code, adopted by Claude Chat with Session-2 corrections.
-  Reconciled the doc with on-disk reality (per-Cartridge `core` duplication; no shared
-  engine; `engine.js`/`hud.js`/`ui.js` never built) and set the shared-`/core` extraction as
-  the target. Added the Impact Zone + Resource data shapes (hull corrected to a non-terminal
-  **Resource**, not a Zone; hoses=tires grouped-Zone unification; terminal flag);
-  documented the state-machine/kill-screen (ratified terminal-word set), partial-order
-  validator, data-driven config (16 CSVs; stale `suitDrainInterval` flagged), and
-  asset-pipeline capabilities. Rewrote Hosting & Deployment with verified current-state
-  findings (no unified repo; Aquanaut repo private; main/master divergence). Stripped v1.6
-  Word-citation artifacts and the retired category vocabulary.
-- **v1.6 (Draft)** — Modular Arcade + Cartridges blueprint; idealized shared `/core`;
-  Excel→CSV dataset flow; mode/Holodeck behaviour.
+- **v2.1 (approved by Andrew, 2026-12-06)** — Rewritten to match the real setup. Replaces Build Procedure
+  v1.6 and the v2.0 draft (with amendments A1–A4).
+  - **Added:** the real folder layout (hub in `Game/C64/`, one public repo, Fang Rock file);
+    how to build the shared basics (standard menu, drills, Esc, mute, high scores, Developer
+    Mode, Holodeck); check scripts and screenshots before Andrew sees anything; the publishing
+    flow and push rules; the open-items list.
+  - **Replaced:** the July hosting section (one private Aquanaut repo, main/master split),
+    which is long out of date.
+  - **Dropped:** the requirement to copy new games from `blank/`; the Standalone Cartridge
+    build rules; the PET Terminal / CAT Computer hub identity (Andrew, 2026-12-06);
+    Publish Mode and Demo Mode; the Placeholder Access Gate; the old team roles.
+  - **Kept:** no frameworks or build step; settings in data; CSVs as source of truth; the
+    grouped-parts, save-window, game-over-screen and command-chain patterns; the art pipeline.
+- **v2.0 (draft, never adopted)** — On-disk reality check, shared-engine target, Impact Zone
+  data shapes.
+- **v1.6** — Modular Arcade + Cartridges blueprint.
