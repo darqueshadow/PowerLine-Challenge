@@ -656,10 +656,19 @@ try {
     exitLabel: document.getElementById("btn-exit").textContent,
     tags: document.querySelectorAll("#out *:not(div)").length
   })`;
+  /* 🆕 2026-12-15 — OUTSIDE FANG ROCK, EXIT GAME CLOSES THE WINDOW (his report: a co-worker
+     was left on the hub with no way back). `window.close` is RECORDED, not done, and that
+     makes this the REFUSED case on purpose: a real close would end the rig's page, and a
+     recorded one leaves it standing exactly as a browser that refused would — so the
+     fallback (hub + "close this tab") is what gets read. The close that WORKS was measured
+     separately, in a real popup opened cross-origin the way NB opens it: the window goes. */
+  const BROWSER_PRELOAD =
+    "window.__closes = 0; window.close = function () { window.__closes++; };";
   async function linkOn(url, failListing, after) {
     const b = await open({ gpu: true, w: 1280, h: 860 });
     let pump = null;
     try {
+      await b.send("Page.addScriptToEvaluateOnNewDocument", { source: BROWSER_PRELOAD });
       if (failListing) pump = await failDiskListing(b);
       await b.goto(url);
       const first = JSON.parse(await b.ev(LINK));
@@ -686,7 +695,13 @@ try {
      matters most for the corridor's browser fallback (Pages) is one of them */
   const LINK_HUB = (q) => URL_HUB + q;
   const LINK_FILE = (q) => new URL("./index.html" + q, import.meta.url).href;
-  const exitAndLook = async (b) => { await b.ev("__cat.exit()"); return JSON.parse(await b.ev(LINK)); };
+  const exitAndLook = async (b) => {
+    await b.ev("__cat.exit()");
+    const closes = Number(await b.ev("window.__closes"));
+    const src = String(await b.ev("__cat.playingSrc()"));
+    await wait(1200);   /* leaveToBeacon gives the close 600 ms before it falls back */
+    return { ...JSON.parse(await b.ev(LINK)), closes, srcAtExit: src };
+  };
   for (const [origin, url, failListing, id, file, entry] of [
     ["http listing",                LINK_HUB("?cart=pitstop"),   false, "pitstop",  "PITSTOP",          /Pitstop\/files\/index\.html$/],
     ["http, listing 404 (as Pages)", LINK_HUB("?cart=asteroid"), true,  "asteroid", "ASTEROID COMMAND", /Asteroid%20Command\/files\/index\.html$/],
@@ -706,8 +721,11 @@ try {
     eq(s.inserted, id, `${origin}: and the disk is in the drive`);
     eq(s.exitLabel, "Exit Game", `${origin}: the play bar's way out says Exit Game`);
     const a = s.after;
+    eq(a.closes, 1, `${origin}: outside Fang Rock, Exit Game closes the window, back to Nerva Beacon`);
     ok(!a.playing && !a.curtain && a.menuShown && a.inserted === id,
-       `${origin}: outside Fang Rock, Exit Game comes back to the hub, disk still in the drive   [menu ${a.menuShown}, drive ${a.inserted}]`);
+       `${origin}: and where the browser refuses the close, it lands on the hub, disk still in the drive   [menu ${a.menuShown}, drive ${a.inserted}]`);
+    ok(a.lines.some((l) => /close this tab to go back to nerva beacon/i.test(l)),
+       `${origin}: saying to close the tab   [${a.lines.slice(-2).join(" / ")}]`);
   }
 
   /* 🚨 "HIDDEN FROM THE FIRST LOOK" ABOVE IS READ AFTER THE LOAD EVENT — by

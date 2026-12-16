@@ -987,7 +987,8 @@
     var leaves = disk.runner === "plc";
     btnExit.textContent = leaves ? "Exit Game" : "Reset";
     btnExit.title = leaves
-      ? (IN_SHELL ? "Stop the game and go back to the Arcade room" : "Stop the game")
+      ? (IN_SHELL ? "Stop the game and go back to the Arcade room"
+         : LINKED ? "Stop the game and close this window, back to Nerva Beacon" : "Stop the game")
       : "Stop the game and go back to the disk screen";
     frame.src = sourceFor(disk);
     /* a fresh boot always starts on the first side, whichever was in last time */
@@ -1063,6 +1064,15 @@
      tab cannot close itself, so every game comes back to the hub. */
   function exitGame() {
     if (running && running.runner === "plc" && IN_SHELL) { leaveArcade(); return; }
+    /* 🆕 2026-12-15 — HIS REPORT: a co-worker without Fang Rock played a cabinet from
+       Nerva Beacon in a browser, pressed Exit Game, and was left on this hub with no
+       way back (*"This is wrong, just close out that browser"*). Outside Fang Rock a
+       CABINET LINK now leaves the same way it does inside: the window closes, back to
+       Nerva Beacon. 🔄 This overturns the 2026-09-14 note above ("a tab cannot close
+       itself"): NB's browser route opens the hub with window.open, and a window a
+       script opened is one a script may close. Only a cabinet link (`LINKED`) — the
+       Pages hub opened by hand, with no ?cart=, still exits to the hub as before. */
+    if (running && running.runner === "plc" && LINKED) { leaveToBeacon(); return; }
     /* 🆕 2026-09-16 — on the real C64 a cracked game is not in an overlay, it
        is running in the machine, so its way out is the machine's: Reset, back
        to READY. with the disk still in the drive. */
@@ -1091,6 +1101,36 @@
       write("the arcade window did not close.", "err");
       ready();
     }, 1500);
+  }
+
+  /* 🆕 2026-12-15 — the browser's half of `leaveArcade`: a cabinet opened from Nerva
+     Beacon in a browser, not in Fang Rock. His ask: close the window, or go back to
+     NB if closing is not allowed. In order:
+       1. window.close() — works whenever NB opened this window, which is NB's only
+          browser route (openInBrowser → window.open).
+       2. the page that linked here (document.referrer), when it is a web page — the
+          window would not close because the link was followed in the same tab.
+          🚫 NOT history.back(): the game iframe's src changes are entries in this
+          tab's history too, so back() only steps the iframe — measured 2026-12-15, it
+          left the hub on screen with the game half-restarted.
+       3. neither: the hub, with one line saying to close the tab. NB at work runs off
+          a file:// path, which a web page may not send anyone to (and does not get
+          as a referrer), so this is the honest end there.
+     The frame is blanked first so the game stops at once, sound included. */
+  function leaveToBeacon() {
+    frame.src = "about:blank";
+    try { window.close(); } catch (e) {}
+    setTimeout(function () {
+      if (window.closed) return;
+      var back = document.referrer || "";
+      if (/^https?:/i.test(back) && back.split("#")[0] !== location.href.split("#")[0]) {
+        location.assign(back);
+        return;
+      }
+      exitToHub();
+      write("close this tab to go back to nerva beacon.", "hi");
+      ready();
+    }, 600);
   }
 
   /* =======================================================================
