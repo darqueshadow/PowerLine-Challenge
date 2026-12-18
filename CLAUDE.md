@@ -21,7 +21,8 @@ The root PLC track (resume word **`Continue_PLC`**) keeps its one-shot handoffs 
   page, no restart or build; (3) optional: add the title to `roms/_library.json` BY HAND for Load choices or a
   starting port; (4) nothing to commit, roms/ is git-ignored. A title whose files are separate disks, not sides,
   goes on library.js's NO_SIDES list. Unmarked names = a single game; subfolders of roms/ are not read.
-- Swap loses disk saves (a fresh image each time): parked, not fixed.
+- Swap loses disk saves: fixed on branch `claude/project-thread-4qpw3x` (emu.js putIn keeps what the drive wrote, per image,
+  while the corner is open; a reload still returns every disk to its roms/ file). docs/decisions.md "Built 2026-12-18".
 - Load on an empty-directory disk can hang the hub: not reproduced on 2026-10-04 (3 of 3 answered), probably gone.
 - The stuck-drive Load hang (about 1 "file not found" load in 40, inside the emulator core): recovered, not prevented.
   The corner resets by itself with the disk in (`1c27d2b`, docs/decisions.md "Built 2026-10-04").
