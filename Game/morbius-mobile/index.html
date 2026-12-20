@@ -192,6 +192,9 @@ label.f{display:block; font-size:12px; font-weight:700; color:var(--dim); margin
 #upd{position:fixed; left:12px; right:12px; bottom:calc(140px + var(--safeB)); z-index:59; display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:16px; background:var(--accent); color:var(--accentInk); font-weight:800; font-size:15px; box-shadow:var(--shadow); border:0; text-align:left; animation:updIn .35s ease-out}
 #upd small{display:block; font-weight:600; opacity:.8; font-size:12px}
 @keyframes updIn{from{transform:translateY(20px); opacity:0}}
+#txc{position:fixed; left:10px; right:10px; bottom:calc(140px + var(--safeB)); z-index:58; background:var(--panel); border:1px solid var(--accent); border-radius:16px; padding:12px; box-shadow:var(--shadow); animation:updIn .3s ease-out}
+#txc .m{font-size:14px; margin:4px 0 10px; color:var(--ink)} #txc .m small{display:block; color:var(--dim); font-size:12px}
+.txchips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px} .txchips span{padding:6px 10px; border-radius:999px; background:var(--bg); border:1px solid var(--line); font-weight:700; font-size:13px} .txchips span.no{border-color:var(--red); color:var(--red)}
 #toast{position:fixed; left:50%; bottom:calc(84px + var(--safeB)); transform:translateX(-50%) translateY(12px); background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:12px; font-weight:700; font-size:14px; opacity:0; transition:.2s; z-index:60; max-width:90vw; text-align:center; pointer-events:none}
 #toast.on{opacity:1; transform:translateX(-50%)}
 .seg{display:flex; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:3px}
@@ -442,7 +445,7 @@ body.light .sweep{mix-blend-mode:multiply; opacity:.5}
    ===================================================================== */
 const D = window.MBDATA;
 const KEY = "morbius.mobile.v1";
-const APP_VER = "1.2"; /* bump on every release: phones compare it with version.json */
+const APP_VER = "1.3"; /* bump on every release: phones compare it with version.json */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const now = () => Date.now();
@@ -755,7 +758,7 @@ function moveUpSheet(z){
       + (list.length ? "" : '<div class="empty">No free crews.</div>') + '</div>';
     el.querySelector("#mu").innerHTML = h; el.querySelector("#mu").style.display = "contents";
     el.querySelectorAll("[data-b]").forEach(x => x.onclick = () => { code = x.dataset.b; paint(); });
-    el.querySelectorAll("[data-u]").forEach(x => x.onclick = () => { const u = unitById(x.dataset.u); driveTo(u, code, "BSE"); logMove(u, z); save(); closeSheet(); refreshAll(); toast(u.id+" moving up to "+baseBy(code).abbr); beep(600, 80); });
+    el.querySelectorAll("[data-u]").forEach(x => x.onclick = () => { const u = unitById(x.dataset.u); driveTo(u, code, "BSE"); logMove(u, z); offerText([u], apMsg(code), "AP"); save(); closeSheet(); refreshAll(); toast(u.id+" moving up to "+baseBy(code).abbr); beep(600, 80); });
   };
   paint();
 }
@@ -1290,7 +1293,7 @@ function assignSheet(c, recommend){
       if(!(await confirmBox("Divert "+x.u.id+"?", '<p>'+esc(x.u.id)+' is on '+esc(other ? other.run : "another call")+'. Divert it to '+esc(c.run)+'? It will be cancelled off the other call as RA (Reassigned).</p>', "Divert", true))) return;
       if(other){ const oa = other.units.find(a => a.u === x.u.id && !a.ava); if(oa){ oa.ava = now(); oa.cxl = "RA · Reassigned to "+c.run; } other.cmts.push({t:now(), by:"SYS", txt:x.u.id+" diverted to "+c.run}); }
     }
-    assignUnit(c, x.u); closeSheet();
+    assignUnit(c, x.u); closeSheet(); offerText([x.u], ntfMsg(c), "NTF", c);
   });
 }
 function assignUnit(c, u){
@@ -1380,7 +1383,11 @@ function renderUnits(){
   }).join("") : '<div class="empty">No units in this list.</div>') + '</div>';
   v.innerHTML = h;
   v.querySelectorAll("[data-uf]").forEach(b => b.onclick = () => { unitFilter = b.dataset.uf; renderUnits(); });
-  v.querySelectorAll("[data-unit]").forEach(b => b.onclick = () => openUnit(b.dataset.unit));
+  v.querySelectorAll("[data-unit]").forEach(b => { let t = null, long = false;
+    b.addEventListener("pointerdown", () => { long = false; t = setTimeout(() => { long = true; buzz(20); const u = unitById(b.dataset.unit); if(u) pageSheet([u], ""); }, 550); });
+    ["pointerup","pointerleave","pointercancel"].forEach(ev => b.addEventListener(ev, () => clearTimeout(t)));
+    b.addEventListener("contextmenu", e => { e.preventDefault(); const u = unitById(b.dataset.unit); if(u && !long) pageSheet([u], ""); long = true; });
+    b.onclick = () => { if(long){ long = false; return; } openUnit(b.dataset.unit); }; });
   $("#uAdd").onclick = () => editUnit(null);
 }
 function openUnit(id){
@@ -1391,6 +1398,7 @@ function openUnit(id){
     let h = sheetHead('Unit '+esc(u.id)+' <span class="pcl">'+esc(u.pcl)+'</span>', '<button class="iconbtn" id="uEdit" aria-label="Edit">✎</button>') + '<div class="sb">';
     h += '<div class="row" style="align-items:center"><span class="ustat s-'+esc(st)+'" style="flex:none;font-size:14px"><i></i>'+esc(st)+'</span><span style="color:var(--dim);font-size:13px">'+esc(D.STATUS_WHAT[st]||"")+'</span></div>';
     h += '<div class="cmdhelp" style="margin-top:6px">Home base: '+esc(b ? b.abbr+" "+b.name+" · "+b.addr : "none")+'</div>';
+    h += '<button class="btn" id="uPage" style="width:100%;margin-top:10px">💬 Page '+esc(u.id)+(cellOf(u.id) ? '' : ' <small style="color:var(--dim)">(no cell # yet)</small>')+'</button>';
     if(c) h += '<button class="li" id="uCall">'+priChip(c.pri)+'<div class="t"><b>'+esc(c.run)+'</b> · '+esc(c.addr)+'<small>Open the call to move this crew through it</small></div><span>›</span></button>';
     else {
       h += '<label class="f">Set status</label><div class="towns" style="grid-template-columns:repeat(4,1fr)">' + ["AVA"].concat(IDLE_ST).map(s => '<button data-s="'+s+'" class="'+(s===st?"on":"")+'">'+s+'</button>').join("") + '</div>';
@@ -1400,9 +1408,10 @@ function openUnit(id){
     h += '</div>';
     el.querySelector("#uw").innerHTML = h; el.querySelector("#uw").style.display = "contents";
     el.querySelector("#uEdit").onclick = () => editUnit(u);
+    el.querySelector("#uPage").onclick = () => pageSheet([u], "");
     const uc = el.querySelector("#uCall"); if(uc) uc.onclick = () => { closeSheet(); openCall(c.id); };
     el.querySelectorAll("[data-s]").forEach(x => x.onclick = () => setUnitStatus(u, x.dataset.s));
-    const up = el.querySelector("#uPost"); if(up) up.onchange = () => { if(up.value){ driveTo(u, up.value, "BSE"); save(); refreshAll(); toast(u.id+" posted to "+baseBy(up.value).abbr+". It drives there and shows BSE on arrival."); } };
+    const up = el.querySelector("#uPost"); if(up) up.onchange = () => { if(up.value){ driveTo(u, up.value, "BSE"); offerText([u], apMsg(up.value), "AP"); save(); refreshAll(); toast(u.id+" posted to "+baseBy(up.value).abbr+". It drives there and shows BSE on arrival."); } };
   };
   paint();
 }
@@ -1416,11 +1425,13 @@ function editUnit(u){
   const el = openSheet(sheetHead(isNew ? "Add a unit" : "Edit "+esc(u.id)) + '<div class="sb">'
     + '<label class="f">Unit number</label><input id="euId" value="'+esc(u.id)+'" '+(isNew?"":"disabled")+' inputmode="numeric" placeholder="e.g. 2130">'
     + '<label class="f">PCL</label><select id="euPcl">'+D.PCL.map(p => '<option'+(p===u.pcl?" selected":"")+'>'+p+'</option>').join("")+'</select>'
+    + '<label class="f">Crew cell # <small style="color:var(--dim);font-weight:400">kept on this phone only, for texting the crew</small></label><input id="euCell" type="tel" value="'+esc(cellOf(u.id))+'" placeholder="e.g. 905-555-0123">'
     + '<label class="f">Home base</label><select id="euBase">'+D.BASES.map(b => '<option value="'+b.code+'"'+(b.code===u.base?" selected":"")+'>'+esc(b.abbr+" · "+b.name)+'</option>').join("")+'</select>'
     + '</div><div class="sf">'+(isNew?"":'<button class="btn warn grow" id="euDel">Remove</button>')+'<button class="btn pri grow" id="euOk">Save</button></div>');
   el.querySelector("#euOk").onclick = () => {
     const id = el.querySelector("#euId").value.trim().toUpperCase();
     if(!id){ toast("Unit number?"); return; } if(isNew && unitById(id)){ toast(id+" is already on the board"); return; }
+    setCell(id, el.querySelector("#euCell").value);
     u.id = id; u.pcl = el.querySelector("#euPcl").value; u.base = el.querySelector("#euBase").value;
     if(isNew){ const b = baseBy(u.base); u.pos = {lat:b.lat, lng:b.lng}; S.units.push(u); }
     save(); closeSheet(); refreshAll(); toast(id+" saved");
@@ -1554,7 +1565,7 @@ function openCmd(){
   const sel = openCallId ? callById(openCallId) : null;
   const el = openSheet(sheetHead("Command line") + '<div class="sb"><div class="row"><input id="cmdIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ASG 2101"><button class="btn pri" id="cmdGo" style="flex:none">Run</button></div>'
     + '<div class="cmdhelp" style="margin-top:8px">'+(sel ? 'Selected call: <b>'+esc(sel.run)+'</b>. ' : 'No call open: unit verbs find the unit\'s own call. ')
-    + 'Examples: <code>ASG 2101</code> <code>ARR 2101 0447</code> <code>AVA 2101</code> <code>AP 2103 NF00</code> <code>CAV 2105</code> <code>ZU 2101</code> <code>COM text</code> <code>NC</code></div>'
+    + 'Examples: <code>ASG 2101</code> <code>ARR 2101 0447</code> <code>AVA 2101</code> <code>AP 2103 NF00</code> <code>CAV 2105</code> <code>ZU 2101</code> <code>COM text</code> <code>NC</code> <code>PG 2101 text</code> <code>PGMU 2101 2102 text</code></div>'
     + '<div class="cmdlog" id="cmdLog">'+cmdLog.slice(-20).reverse().map(l => '<div class="'+(l.bad?"bad":"")+'">'+esc(l.t)+'</div>').join("")+'</div></div>');
   const inp = el.querySelector("#cmdIn"); setTimeout(() => inp.focus(), 250);
   const run = () => { const r = runCmd(inp.value, sel); cmdLog.push({t:(r.bad?"✗ ":"✓ ")+inp.value.toUpperCase()+(r.msg?" — "+r.msg:""), bad:r.bad});
@@ -1573,16 +1584,22 @@ function runCmd(line, sel){
     if(v === "ZU") return {msg:"Map on "+u.id, after:() => { closeAll(); show("map"); const q = upos(u); mapFocus(q.lat, q.lng, 6); mapSel = {type:"unit", id:u.id}; drawMap(); }};
     const c = S.calls.find(x => x.run.replace("-","") === (p[1]||"").replace("-","")); if(!c) return {bad:true, msg:"No open call "+(p[1]||"")};
     return {msg:"Map on "+c.run, after:() => { closeAll(); show("map"); mapFocus(c.lat, c.lng, 6); mapSel = {type:"call", id:c.id}; drawMap(); }}; }
+  if(v === "PG" || v === "PGMU"){
+    const words = String(line).trim().split(/\s+/).slice(1), us = [];
+    while(words.length && unitById(words[0].toUpperCase()) && (v === "PGMU" || !us.length)){ const x = unitById(words.shift().toUpperCase()); if(!us.includes(x)) us.push(x); }
+    if(!us.length) return {bad:true, msg:words[0] ? "No unit "+words[0].toUpperCase()+" on the board" : "Which unit? e.g. "+v+" 2101 This is a test page"};
+    return {msg:"Page "+us.map(x => x.id).join(", "), after:() => pageSheet(us, words.join(" "))};
+  }
   const u = unitById(p[1] || ""); if(!u) return {bad:true, msg:p[1] ? "No unit "+p[1]+" on the board" : "Which unit? e.g. "+v+" 2101"};
   if(TVERB[v]){
     const k = TVERB[v], t = p[2] ? parseHHMM(p[2]) : now(); if(p[2] && !t) return {bad:true, msg:"Time is HHMM, e.g. 0447"};
     if(k === "ntf"){ if(!sel) return {bad:true, msg:"Open the call to assign to first"}; if(sel.closed) return {bad:true, msg:"That call is closed"};
-      if(u.call) return {bad:true, msg:u.id+" is already on a call. Use Assign to divert."}; assignUnit(sel, u); if(p[2]) sel.units[sel.units.length-1].ntf = t; save(); refreshAll(); return {msg:u.id+" notified"}; }
+      if(u.call) return {bad:true, msg:u.id+" is already on a call. Use Assign to divert."}; assignUnit(sel, u); if(p[2]) sel.units[sel.units.length-1].ntf = t; save(); refreshAll(); offerText([u], ntfMsg(sel), "NTF", sel, true); return {msg:u.id+" notified"}; }
     const c = S.calls.find(x => x.id === u.call); if(!c) return {bad:true, msg:u.id+" is not on a call"};
     const a = c.units.find(x => x.u === u.id && !x.ava); stamp(c, a, k, t); return {msg:u.id+" "+TBY[k].abbr+" on "+c.run};
   }
   if(SVERB.includes(v)){ if(u.call) return {bad:true, msg:u.id+" is on a call. Clear it first (AVA)."};
-    if(v === "AP" && p[2]){ const b = D.BASES.find(x => x.abbr.replace(" ","") === p[2].replace(" ","") || x.code === p[2]); if(!b) return {bad:true, msg:"No base "+p[2]}; driveTo(u, b.code, "BSE"); save(); refreshAll(); return {msg:u.id+" posted to "+b.abbr}; }
+    if(v === "AP" && p[2]){ const b = D.BASES.find(x => x.abbr.replace(" ","") === p[2].replace(" ","") || x.code === p[2]); if(!b) return {bad:true, msg:"No base "+p[2]}; driveTo(u, b.code, "BSE"); save(); refreshAll(); offerText([u], apMsg(b.code), "AP", null, true); return {msg:u.id+" posted to "+b.abbr}; }
     setUnitStatus(u, v === "OD" ? "OOS" : v); return {msg:u.id+" "+v};
   }
   return {bad:true, msg:"Unknown command "+v};
@@ -1599,6 +1616,7 @@ $("#bSettings").onclick = () => {
     + '<div class="row"><button class="btn" id="stSeed">Load sample shift</button><button class="btn warn" id="stClear">Clear everything</button></div>'
     + '<label class="f">Move this board</label>'
     + '<div class="row"><button class="btn" id="stExp">Save a copy</button><button class="btn" id="stImp">Open a copy</button></div><input type="file" id="stFile" accept=".json,application/json" hidden>'
+    + '<label class="f">Texting crews</label><button class="btn" id="stCells" style="width:100%">Crew cell numbers ('+Object.keys(CELLS).length+')</button>'
     + '<label class="f">Updates</label><button class="btn" id="stUpd" style="width:100%">Check for updates</button><small style="display:block;color:var(--dim);margin:6px 2px 0">App version '+APP_VER+(window.MBDATA && MBDATA.MPDS_VER ? ' · MPDS '+esc(String(MBDATA.MPDS_VER)) : '')+'</small>'
     + (window.MB_FORGET_PLANS ? '<label class="f">Response plans</label><button class="btn" id="stForget" style="width:100%">Lock the plans again on this phone</button>' : "")
     + '<label class="f">Install</label><div class="infobox">On Android in Chrome: menu ⋮ → <b>Add to Home screen</b> (or <b>Install app</b>). It then opens full screen and works with no signal.</div>'
@@ -1622,6 +1640,7 @@ $("#bSettings").onclick = () => {
     ex.querySelector("#exD").onclick = () => { try{ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], {type:"application/json"}));
       a.download = "morbius-mobile-"+new Date().getFullYear()+"-"+pad(new Date().getMonth()+1)+"-"+pad(new Date().getDate())+".json"; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ toast("Download blocked here. Use Copy."); } };
   };
+  el.querySelector("#stCells").onclick = () => cellsSheet();
   el.querySelector("#stUpd").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; bt.textContent = "Checking…"; await checkUpdates(true); bt.disabled = false; bt.textContent = "Check for updates"; };
   const fg = el.querySelector("#stForget"); if(fg) fg.onclick = async () => { if(await confirmBox("Lock the plans?", "<p>The plans are removed from this phone. You'll need your Oasis # to unlock them again.</p>", "Lock", true)) window.MB_FORGET_PLANS(); };
   el.querySelector("#stImp").onclick = () => el.querySelector("#stFile").click();
@@ -1663,6 +1682,69 @@ applyTheme(); render(); tick(); setInterval(tick, 1000);
   if(who && who.name && !sessionStorage.getItem("mbm.welcome")){ sessionStorage.setItem("mbm.welcome", "1"); sessionStorage.removeItem("mbm.splash");
     const w = document.createElement("div"); w.className = "welcome"; w.textContent = "WELCOME " + who.name.toUpperCase(); sp.querySelector(".in").appendChild(w); }
   if(sessionStorage.getItem("mbm.splash")){ sp.remove(); return; } sessionStorage.setItem("mbm.splash", "1"); sp.onclick = go; setTimeout(go, who && who.name ? 2600 : 1700); })();
+/* ---------- TEXTING CREWS: opens the phone's own Messages app with the number and words filled in ---------- */
+const CKEY = "morbius.mobile.cells.v1"; /* separate from the board, so clearing the board keeps the numbers */
+let CELLS = (() => { try{ return JSON.parse(localStorage.getItem(CKEY)) || {}; }catch(e){ return {}; } })();
+const cellOf = id => CELLS[String(id||"").toUpperCase()] || "";
+const telOf = n => String(n||"").replace(/[^\d+]/g, "");
+function setCell(id, n){ id = String(id||"").toUpperCase(); n = String(n||"").trim(); if(telOf(n).length >= 7) CELLS[id] = n; else delete CELLS[id]; try{ localStorage.setItem(CKEY, JSON.stringify(CELLS)); }catch(e){} }
+const titleCase = t => String(t||"").toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase());
+function apMsg(code){ const b = baseBy(code); return "You are required at "+code+(b ? " / "+titleCase(b.name)+" Base" : ""); }
+function ntfMsg(c){ return "New Call. Priority "+c.pri+" "+(c.addr || ""); }
+function smsHref(nums, body){ const to = nums.map(telOf).join(","); const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  return ios ? "sms:/open?addresses="+to+"&body="+encodeURIComponent(body) : "sms:"+to+"?body="+encodeURIComponent(body); }
+function sendText(us, body, c){
+  const have = us.filter(u => cellOf(u.id)); if(!have.length){ toast("No cell # for "+us.map(u => u.id).join(", ")); return false; }
+  if(c) c.cmts.push({t:now(), by:S.oasis||"SSC", txt:"Texted "+have.map(u => u.id).join(", ")+": "+body});
+  save(); location.href = smsHref(have.map(u => cellOf(u.id)), body); return true;
+}
+/* After AP or NTF: a small card with one Send button. From the command line it shows even with no number, so you can add one. */
+function offerText(us, body, verb, c, typed){
+  const have = us.filter(u => cellOf(u.id)); if(!have.length && !typed) return;
+  let el = $("#txc"); if(el) el.remove(); clearTimeout(offerText.h);
+  el = document.createElement("div"); el.id = "txc";
+  const u = us[0];
+  el.innerHTML = '<div class="row" style="align-items:center"><b style="flex:1">💬 Text '+esc(us.map(x => x.id).join(", "))+' <small style="color:var(--dim);font-weight:600">'+esc(verb)+'</small></b><button class="iconbtn" data-x="1" aria-label="Close" style="flex:none">✕</button></div>'
+    + '<div class="m">“'+esc(body)+'”'+(have.length ? '<small>'+esc(cellOf(u.id))+'</small>' : '<small style="color:var(--red)">No cell # for '+esc(u.id)+' yet</small>')+'</div>'
+    + '<div class="row">'+(have.length ? '<button class="btn" data-e="1">Change words</button><button class="btn pri grow" data-s="1">Send text</button>' : '<button class="btn pri grow" data-a="1">Add a cell # for '+esc(u.id)+'</button>')+'</div>';
+  document.body.appendChild(el);
+  const bye = () => { el.remove(); clearTimeout(offerText.h); };
+  el.querySelector("[data-x]").onclick = bye;
+  const sb = el.querySelector("[data-s]"); if(sb) sb.onclick = () => { bye(); sendText(us, body, c); };
+  const eb = el.querySelector("[data-e]"); if(eb) eb.onclick = () => { bye(); pageSheet(us, body, c); };
+  const ab = el.querySelector("[data-a]"); if(ab) ab.onclick = () => { bye(); askCell(u, () => offerText(us, body, verb, c, typed)); };
+  offerText.h = setTimeout(() => el.isConnected && el.remove(), 20000);
+}
+function askCell(u, then){
+  const el = openSheet(sheetHead("Cell # for "+esc(u.id)) + '<div class="sb"><div class="cmdhelp">Kept on this phone only. It is never sent anywhere except in your own texts.</div><label class="f">Crew cell #</label><input id="acN" type="tel" value="'+esc(cellOf(u.id))+'" placeholder="e.g. 905-555-0123"></div><div class="sf"><button class="btn pri grow" id="acOk">Save</button></div>');
+  const i = el.querySelector("#acN"); setTimeout(() => i.focus(), 250);
+  el.querySelector("#acOk").onclick = () => { setCell(u.id, i.value); closeSheet(); if(cellOf(u.id)){ toast(u.id+" cell # saved"); then && then(); } else toast("That doesn't look like a phone number"); };
+}
+/* PG / PGMU / long-press a unit: a message box with Send */
+function pageSheet(us, body, c){
+  const el = openSheet(sheetHead("Page "+(us.length > 1 ? us.length+" units" : esc(us[0].id))) + '<div class="sb">'
+    + '<div class="txchips">'+us.map(u => '<span class="'+(cellOf(u.id) ? "" : "no")+'" data-cu="'+esc(u.id)+'">'+esc(u.id)+(cellOf(u.id) ? "" : " · add #")+'</span>').join("")+'</div>'
+    + '<label class="f">Message</label><textarea id="pgMsg" rows="3" placeholder="This is a test page">'+esc(body||"")+'</textarea>'
+    + '<div class="cmdhelp" style="margin-top:6px">Send opens your Messages app with this filled in. Tap send there.</div></div>'
+    + '<div class="sf"><button class="btn pri grow" id="pgGo">Send text</button></div>');
+  const t = el.querySelector("#pgMsg"); if(!body) setTimeout(() => t.focus(), 250);
+  el.querySelectorAll("[data-cu]").forEach(x => x.onclick = () => { const u = unitById(x.dataset.cu); if(u) askCell(u, () => pageSheet(us, t.value, c)); });
+  el.querySelector("#pgGo").onclick = () => { const m = t.value.trim(); if(!m){ toast("Type a message"); t.focus(); return; }
+    const miss = us.filter(u => !cellOf(u.id)); if(miss.length === us.length){ toast("No cell # for "+miss.map(u => u.id).join(", ")); return; }
+    if(miss.length) toast("Skipped "+miss.map(u => u.id).join(", ")+" (no cell #)");
+    const cc = c || (us.length === 1 && us[0].call ? S.calls.find(x => x.id === us[0].call) : null);
+    closeSheet(); sendText(us, m, cc); };
+}
+function cellsSheet(){
+  const ids = [...new Set(S.units.map(u => u.id).concat(Object.keys(CELLS)))].sort();
+  const el = openSheet(sheetHead("Crew cell numbers") + '<div class="sb"><div class="cmdhelp">One unit per line: the unit, then the number. Kept on this phone only, and kept when you clear the board.</div>'
+    + '<textarea id="clT" rows="12" style="font-family:var(--mono,monospace)" placeholder="2101 905-555-0123">'+esc(ids.filter(i => CELLS[i]).map(i => i+" "+CELLS[i]).join("\n"))+'</textarea></div>'
+    + '<div class="sf"><button class="btn pri grow" id="clOk">Save</button></div>');
+  el.querySelector("#clOk").onclick = () => { const next = {};
+    el.querySelector("#clT").value.split(/\n/).forEach(l => { const m = /^\s*([A-Za-z0-9-]+)[\s,:=]+(.+)$/.exec(l); if(m && telOf(m[2]).length >= 7) next[m[1].toUpperCase()] = m[2].trim(); });
+    CELLS = next; try{ localStorage.setItem(CKEY, JSON.stringify(CELLS)); }catch(e){} closeSheet(); toast(Object.keys(CELLS).length+" crew numbers saved"); };
+}
+
 /* Updates: with a signal, look for a newer app (version.json) and newer plans (the unlock layer). */
 async function checkUpdates(manual){
   if(navigator.onLine === false){ if(manual) toast("No signal. Try again later."); return; }
