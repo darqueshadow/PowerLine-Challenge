@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0a0f0d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Morbius Mobile</title>
+<meta name="claude:search" content="A phone-friendly practice dispatch board for paramedic call taking and dispatch. Take calls, pick an MPDS determinant to get the response plan, send the closest ambulance, and stamp each crew status as the trucks drive on an offline map. A practice-shift mode rings in invented calls and scores your time to assign.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{
+  --bg:#0a0f0d; --panel:#111a16; --panel2:#0d1411; --line:#24342c; --ink:#e4efe8; --dim:#8fa59a; --dimmer:#5d7066;
+  --lantern:#41FA45; --amber:#ffc53d; --blue:#5aa9ff; --cyan:#3fe0e0; --orange:#ff9b3d; --plum:#e39ad0; --red:#ff5a5a; --teal:#2bb3a3;
+  --accent:#41FA45; --accentInk:#06240c; --shadow:0 10px 30px rgba(0,0,0,.45);
+  --safeB:env(safe-area-inset-bottom,0px); --safeT:env(safe-area-inset-top,0px);
+}
+body.light{
+  --bg:#EEF1EE; --panel:#FFFFFF; --panel2:#F4F6F4; --line:#C9D1C9; --ink:#14201a; --dim:#4d6157; --dimmer:#7b8c83;
+  --lantern:#0f8a2a; --amber:#9a6a00; --blue:#1f5fbf; --cyan:#0a7f86; --orange:#A84C00; --plum:#8E2F72; --red:#c21d1d; --teal:#0E7A6E;
+  --accent:#0f8a2a; --accentInk:#fff; --shadow:0 10px 30px rgba(0,0,0,.15);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; height:100%; background:var(--bg); color:var(--ink);
+  font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overscroll-behavior:none}
+button{font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation}
+input,select,textarea{font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:12px; width:100%; font-size:16px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent); outline-offset:-1px}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-variant-numeric:tabular-nums}
+#app{display:flex; flex-direction:column; height:100%; height:100dvh}
+
+/* top bar */
+#top{display:flex; align-items:center; gap:10px; padding:calc(var(--safeT) + 8px) 14px 8px; background:var(--panel); border-bottom:1px solid var(--line)}
+#top .brand{font-weight:800; letter-spacing:.08em; font-size:13px; color:var(--accent)}
+#top .brand small{display:block; color:var(--dim); font-weight:600; letter-spacing:.04em; font-size:11px}
+#top .sp{flex:1}
+#clock{font-size:20px; font-weight:700}
+.iconbtn{width:42px; height:42px; border-radius:12px; display:grid; place-items:center; background:var(--panel2); border:1px solid var(--line); font-size:19px}
+#simBan{background:repeating-linear-gradient(135deg,#3a2a00 0 12px,#2a1f00 12px 24px); color:#ffd27a; font-size:11px; font-weight:700; text-align:center; padding:4px 8px; letter-spacing:.04em}
+body.light #simBan{background:repeating-linear-gradient(135deg,#ffe9a8 0 12px,#fff2c9 12px 24px); color:#6b4a00}
+#alertBar{display:none; background:var(--red); color:#fff; font-weight:700; padding:8px 14px; font-size:14px; animation:pulse 1s infinite alternate}
+#alertBar.on{display:block}
+@keyframes pulse{from{filter:brightness(1)}to{filter:brightness(1.25)}}
+
+/* views */
+#views{flex:1; position:relative; overflow:hidden}
+.view{position:absolute; inset:0; overflow-y:auto; padding:12px 12px 110px; display:none; -webkit-overflow-scrolling:touch}
+.view.on{display:block}
+#v-map{padding:0}
+.h{display:flex; align-items:center; gap:8px; margin:4px 2px 10px}
+.h h2{margin:0; font-size:17px}
+.h .cnt{color:var(--dim); font-size:13px}
+.chips{display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none; padding:8px 12px; border-radius:999px; border:1px solid var(--line); background:var(--panel); font-size:13px; font-weight:600; color:var(--dim)}
+.chip.on{background:var(--accent); color:var(--accentInk); border-color:var(--accent)}
+.empty{color:var(--dim); text-align:center; padding:40px 20px}
+
+/* priority */
+.p-1{--pf:#7030A0;--pt:#fff}.p-2{--pf:#FF854A;--pt:#000}.p-2H{--pf:#FF0000;--pt:#fff}.p-3{--pf:#FFFF00;--pt:#000}
+.p-4{--pf:#00FFFF;--pt:#000}.p-5{--pf:#41FA45;--pt:#000}.p-2T{--pf:#FF854A;--pt:#000}.p-3T{--pf:#FFFF00;--pt:#000}
+.p-4T{--pf:#00FFFF;--pt:#000}.p-5T{--pf:#41FA45;--pt:#000}.p-8,.p-X{--pf:#FF69B4;--pt:#000}.p-V{--pf:#FFFDD0;--pt:#000}.p-{--pf:#555;--pt:#fff}
+.prio{display:inline-grid; place-items:center; min-width:34px; height:28px; padding:0 6px; border-radius:8px; background:var(--pf); color:var(--pt); font-weight:800; font-size:14px}
+
+/* call card */
+.card{background:var(--panel); border:1px solid var(--line); border-radius:16px; margin-bottom:10px; overflow:hidden; position:relative}
+.ccard{display:flex; width:100%; text-align:left}
+.ccard .stripe{width:8px; background:var(--pf); flex:none}
+.ccard .body{flex:1; padding:12px 12px 10px; min-width:0}
+.ccard .r1{display:flex; align-items:center; gap:8px}
+.ccard .run{font-weight:700; font-size:13px; color:var(--dim)}
+.ccard .age{margin-left:auto; font-size:13px; color:var(--dim)}
+.ccard .addr{font-weight:700; font-size:16px; margin:6px 0 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ccard .det{font-size:13px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ccard .ulist{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+.ccard.unassigned{animation:none}
+.card.late{border-color:var(--red); box-shadow:0 0 0 2px var(--red) inset}
+.card.late .age{color:var(--red); font-weight:800}
+.ustat{display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:999px; background:var(--panel2); border:1px solid var(--line); font-size:12px; font-weight:700}
+.ustat i{width:8px; height:8px; border-radius:50%; background:currentColor}
+.s-AVA{color:var(--lantern)}.s-NTF{color:var(--amber)}.s-ENR{color:var(--blue)}.s-ARR{color:var(--cyan)}.s-DPT{color:var(--orange)}
+.s-ARD{color:var(--orange)}.s-TOC{color:var(--plum)}.s-OOS,.s-VS,.s-EOS,.s-SP,.s-OD{color:var(--dimmer)}
+.s-AP,.s-ENP,.s-BSE,.s-BSEH,.s-LA{color:var(--teal)}.s-CAV,.s-STR,.s-SS,.s-AD,.s-D1{color:var(--amber)}
+.noUnit{color:var(--red); font-weight:700; font-size:12px}
+
+/* unit rows */
+.urow{display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:12px; border-bottom:1px solid var(--line)}
+.urow:last-child{border-bottom:0}
+.urow .uid{font-weight:800; font-size:17px; width:58px}
+.urow .mid{flex:1; min-width:0}
+.urow .sub{color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.urow .right{text-align:right; font-size:12px; color:var(--dim)}
+.pcl{font-size:11px; font-weight:700; padding:2px 6px; border-radius:6px; border:1px solid var(--line); color:var(--dim)}
+
+/* tab bar */
+#tabs{position:absolute; left:0; right:0; bottom:0; display:flex; background:var(--panel); border-top:1px solid var(--line); padding-bottom:var(--safeB); z-index:20}
+#tabs button{flex:1; padding:8px 0 10px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; font-weight:600; color:var(--dim)}
+#tabs button b{font-size:20px; line-height:1.2; font-weight:400}
+#tabs button.on{color:var(--accent)}
+#tabs .badge{position:absolute; margin-left:22px; margin-top:-2px; background:var(--red); color:#fff; border-radius:999px; font-size:10px; padding:1px 5px; font-weight:800}
+#fab{position:absolute; right:16px; bottom:calc(76px + var(--safeB)); width:62px; height:62px; border-radius:20px; background:var(--accent); color:var(--accentInk); font-size:32px; font-weight:300; box-shadow:var(--shadow); z-index:21}
+#cmdBtn{position:absolute; left:16px; bottom:calc(76px + var(--safeB)); height:46px; padding:0 16px; border-radius:14px; background:var(--panel); border:1px solid var(--line); box-shadow:var(--shadow); z-index:21; font-weight:700; font-size:13px; color:var(--dim)}
+
+/* sheets */
+#scrim{position:fixed; inset:0; background:rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .2s; z-index:40}
+#scrim.on{opacity:1; pointer-events:auto}
+.sheet{position:fixed; left:0; right:0; bottom:0; max-height:94dvh; background:var(--panel); border-radius:22px 22px 0 0; z-index:41; transform:translateY(105%); transition:transform .25s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; box-shadow:var(--shadow); padding-bottom:var(--safeB)}
+.sheet.on{transform:none}
+.sheet.full{top:calc(var(--safeT) + 8px); max-height:none}
+.sheet .grab{width:44px; height:5px; border-radius:3px; background:var(--line); margin:8px auto 2px; flex:none}
+.sheet .sh{display:flex; align-items:center; gap:10px; padding:6px 16px 10px; border-bottom:1px solid var(--line); flex:none}
+.sheet .sh h3{margin:0; font-size:17px; flex:1; min-width:0}
+.sheet .sb{overflow-y:auto; padding:14px 16px 24px; flex:1; -webkit-overflow-scrolling:touch}
+.sheet .sf{padding:10px 16px 12px; border-top:1px solid var(--line); display:flex; gap:10px; flex:none}
+@media (min-width:700px){ .sheet{left:50%; width:640px; margin-left:-320px} }
+
+.btn{padding:13px 16px; border-radius:14px; font-weight:700; background:var(--panel2); border:1px solid var(--line); text-align:center}
+.btn.pri{background:var(--accent); color:var(--accentInk); border-color:var(--accent)}
+.btn.warn{background:var(--red); color:#fff; border-color:var(--red)}
+.btn.grow{flex:1}
+.btn:disabled{opacity:.45}
+label.f{display:block; font-size:12px; font-weight:700; color:var(--dim); margin:14px 0 6px; letter-spacing:.04em; text-transform:uppercase}
+.row{display:flex; gap:10px}
+.row>*{flex:1}
+.towns{display:grid; grid-template-columns:repeat(5,1fr); gap:6px}
+.towns button{padding:10px 0; border-radius:10px; background:var(--panel2); border:1px solid var(--line); font-weight:700; font-size:13px}
+.towns button.on{background:var(--accent); color:var(--accentInk); border-color:var(--accent)}
+.detbox{display:flex; align-items:center; gap:10px; padding:12px; border-radius:12px; background:var(--panel2); border:1px solid var(--line); width:100%; text-align:left; min-height:52px}
+.detbox .t{flex:1; min-width:0}
+.detbox .t b{display:block}
+.detbox .t span{color:var(--dim); font-size:13px}
+.plan{font-size:13px; padding:10px 12px; border-radius:12px; border:1px dashed var(--line); margin-top:8px}
+.plan .ver{color:var(--dimmer); font-size:11px; margin-top:4px}
+.plan table{border-collapse:collapse; width:100%; margin-top:6px; font-size:12px}
+.plan td{padding:3px 4px; border-top:1px solid var(--line); vertical-align:top}
+.plan td:first-child{color:var(--dim); width:42%}
+.warnbox{background:rgba(255,90,90,.12); border:1px solid var(--red); border-radius:12px; padding:10px 12px; font-size:13px; margin-top:10px}
+.infobox{background:rgba(65,250,69,.08); border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:13px; margin-top:10px; color:var(--dim)}
+
+/* list items in sheets */
+.li{display:flex; align-items:center; gap:10px; padding:12px 4px; border-bottom:1px solid var(--line); width:100%; text-align:left}
+.li .t{flex:1; min-width:0}
+.li .t small{display:block; color:var(--dim)}
+.li .code{font-weight:800; width:74px; flex:none}
+.grp{font-size:12px; font-weight:800; color:var(--dim); letter-spacing:.06em; padding:14px 4px 4px; text-transform:uppercase}
+.sfx{font-style:italic; color:var(--dim)}
+
+/* call detail */
+.cd-head{display:flex; gap:10px; align-items:flex-start}
+.cd-head .addr{font-size:19px; font-weight:800}
+.cd-head .meta{color:var(--dim); font-size:13px}
+.utile{border:1px solid var(--line); border-radius:14px; padding:10px; margin-top:10px; background:var(--panel2)}
+.utile .top{display:flex; align-items:center; gap:8px}
+.utile .top b{font-size:17px}
+.strip{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:10px}
+.tbtn{border-radius:10px; padding:7px 2px; text-align:center; border:1px solid var(--line); background:var(--panel)}
+.tbtn small{display:block; font-size:10px; font-weight:800; color:var(--dim); letter-spacing:.05em}
+.tbtn span{font-size:13px; font-weight:700}
+.tbtn.set{border-color:var(--teal)}
+.tbtn.next{background:var(--accent); color:var(--accentInk); border-color:var(--accent)}
+.tbtn.next small{color:var(--accentInk)}
+.tbtn.off{opacity:.4}
+.cmt{font-size:13px; padding:8px 0; border-bottom:1px solid var(--line)}
+.cmt .when{color:var(--dim); margin-right:6px}
+.as5d{width:100%; border-collapse:collapse; font-size:13px}
+.as5d th,.as5d td{border-bottom:1px solid var(--line); padding:7px 4px; text-align:left}
+.as5d th{font-size:11px; color:var(--dim); text-transform:uppercase}
+.as5d tr.warn td{color:var(--amber)}
+.as5d tr.key td:first-child{font-weight:800}
+
+/* map */
+#mapWrap{position:absolute; inset:0; overflow:hidden; touch-action:none; background:var(--panel2)}
+#mapSvg{width:100%; height:100%; display:block}
+.mtools{position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:8px; z-index:3}
+.mlegend{position:absolute; left:10px; top:10px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px 10px; font-size:11px; color:var(--dim); z-index:3}
+.mpop{position:absolute; left:10px; right:10px; bottom:calc(140px + var(--safeB)); background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px; box-shadow:var(--shadow); z-index:4; display:none}
+.mpop.on{display:block}
+
+/* command */
+#cmdSheet .sb{padding-top:8px}
+#cmdIn{font-family:ui-monospace,Consolas,monospace; text-transform:uppercase; font-size:18px}
+.cmdhelp{font-size:12px; color:var(--dim)}
+.cmdhelp code{color:var(--ink); background:var(--panel2); padding:1px 5px; border-radius:5px}
+.cmdlog{font-family:ui-monospace,Consolas,monospace; font-size:12px; margin-top:10px; max-height:30vh; overflow:auto}
+.cmdlog div{padding:3px 0; border-bottom:1px dashed var(--line)}
+.cmdlog .bad{color:var(--red)}
+
+#toast{position:fixed; left:50%; bottom:calc(84px + var(--safeB)); transform:translateX(-50%) translateY(12px); background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:12px; font-weight:700; font-size:14px; opacity:0; transition:.2s; z-index:60; max-width:90vw; text-align:center; pointer-events:none}
+#toast.on{opacity:1; transform:translateX(-50%)}
+.seg{display:flex; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:3px}
+.seg button{flex:1; padding:9px; border-radius:9px; font-weight:700; font-size:13px; color:var(--dim)}
+.seg button.on{background:var(--panel); color:var(--ink); box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.setrow{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px solid var(--line)}
+.setrow small{display:block; color:var(--dim)}
+
+/* ---------- the fun layer ---------- */
+#top{background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, var(--panel)), var(--panel))}
+#top .lh{width:26px; height:30px; flex:none}
+.view.on>*{animation:rise .28s ease both}
+@keyframes rise{from{opacity:0; transform:translateY(8px)}to{opacity:1; transform:none}}
+.utile.done{opacity:.55}
+.tbtn.next{animation:nextGlow 1.3s ease-in-out infinite}
+@keyframes nextGlow{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent)}50%{box-shadow:0 0 0 6px transparent}}
+.card.swipe{touch-action:pan-y}
+.card .sw{position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; padding:0 22px; font-weight:800; font-size:13px; letter-spacing:.04em}
+.card .sw .l{color:var(--blue)} .card .sw .r{color:var(--accent)}
+.card .ccard{position:relative; background:var(--panel); transition:transform .2s}
+.card.dragging .ccard{transition:none}
+.hint{font-size:11px; color:var(--dimmer); text-align:center; margin:2px 0 10px}
+
+/* splash */
+#splash{position:fixed; inset:0; z-index:100; background:radial-gradient(ellipse at 50% 35%, #12261c, #050807 70%); display:grid; place-items:center; transition:opacity .5s}
+#splash.out{opacity:0; pointer-events:none}
+#splash .welcome{margin-top:18px; font-size:15px; letter-spacing:.18em; color:#ffd27a; white-space:nowrap; overflow:hidden; max-width:90vw; animation:wl 1.2s ease-out both}
+@keyframes wl{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
+#splash .in{text-align:center; color:#cfe9d8}
+#splash h1{margin:14px 0 2px; letter-spacing:.32em; font-size:26px; color:#41FA45; text-shadow:0 0 18px rgba(65,250,69,.5)}
+#splash p{margin:0; font-size:12px; letter-spacing:.2em; color:#7fa08e}
+#splash .beam{transform-origin:60px 34px; animation:beam 2.4s linear infinite}
+@keyframes beam{to{transform:rotate(360deg)}}
+
+/* incoming call */
+#ring{position:fixed; left:10px; right:10px; top:calc(var(--safeT) + 92px); z-index:50; background:linear-gradient(135deg,#0f3d23,#145c33); color:#eafff1; border-radius:20px; padding:14px; box-shadow:0 12px 40px rgba(0,0,0,.5);
+  display:none; align-items:center; gap:12px; border:1px solid #2f8a55}
+#ring.on{display:flex; animation:drop .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes drop{from{transform:translateY(-140%)}to{transform:none}}
+#ring .ph{font-size:30px; animation:shake .5s infinite}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}
+#ring .t{flex:1; min-width:0} #ring .t small{display:block; opacity:.75}
+#ring button{background:#41FA45; color:#06240c; border-radius:14px; padding:12px 16px; font-weight:800}
+
+/* practice panel + stats */
+.game{background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--panel)), var(--panel)); border:1px solid var(--line); border-radius:18px; padding:12px; margin-bottom:12px}
+.game .gt{display:flex; align-items:center; gap:10px}
+.game .gt b{flex:1}
+.stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px}
+.stat{background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:8px; display:flex; align-items:center; gap:8px}
+.stat svg{width:38px; height:38px; flex:none}
+.stat b{display:block; font-size:16px} .stat small{color:var(--dim); font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase}
+.callerSays{background:linear-gradient(135deg,#0f3d23,#145c33); color:#eafff1; border-radius:14px; padding:12px; font-size:14px}
+.callerSays b{display:block; font-size:11px; letter-spacing:.08em; opacity:.8; margin-bottom:4px}
+
+/* closed celebration */
+#party{position:fixed; inset:0; z-index:70; pointer-events:none; display:grid; place-items:center}
+#party .stampbox{border:4px solid var(--accent); color:var(--accent); border-radius:16px; padding:14px 22px; font-weight:900; font-size:30px; letter-spacing:.12em; transform:rotate(-8deg); background:color-mix(in srgb, var(--bg) 85%, transparent);
+  text-align:center; animation:stampIn .45s cubic-bezier(.2,1.6,.4,1) both}
+#party .stampbox small{display:block; font-size:13px; letter-spacing:.04em; font-weight:700; color:var(--ink)}
+@keyframes stampIn{from{transform:rotate(-8deg) scale(2.4); opacity:0}to{transform:rotate(-8deg) scale(1); opacity:1}}
+.confetti{position:fixed; top:40%; left:50%; width:9px; height:14px; border-radius:2px; animation:conf 1.4s cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes conf{to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot)); opacity:0}}
+
+/* steps + report card */
+.steps{display:grid; grid-template-columns:repeat(6,1fr); gap:4px; margin-top:10px}
+.stp{display:flex; flex-direction:column; align-items:center; gap:4px; font-size:10px; color:var(--dimmer); text-align:center; line-height:1.15}
+.stp i{width:26px; height:26px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-weight:800; font-size:12px; border:2px solid var(--line); background:var(--panel2)}
+.stp.done{color:var(--dim)} .stp.done i{background:var(--teal); border-color:var(--teal); color:#fff}
+.stp.now{color:var(--ink); font-weight:700} .stp.now i{background:var(--accent); border-color:var(--accent); color:var(--accentInk); animation:nextGlow 1.3s infinite}
+.gnow{margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--panel2); border:1px solid var(--line); font-size:14px}
+.callerSays .pq{display:block; margin-top:8px; background:rgba(255,255,255,.12); color:inherit; border-radius:10px; padding:8px 10px; font-size:12px; font-weight:700}
+.callerSays #ncPqT{margin-top:8px; font-size:13px; opacity:.9}
+.rc-top{text-align:center; padding:6px 0 12px}
+.rc-stars{font-size:44px; letter-spacing:6px}
+.rc-stars span{color:var(--line); display:inline-block}
+.rc-stars span.on{color:#ffc53d; animation:starPop .5s cubic-bezier(.2,1.8,.4,1) both; text-shadow:0 0 18px rgba(255,197,61,.6)}
+@keyframes starPop{from{transform:scale(0) rotate(-90deg)}to{transform:none}}
+.rc-score b{font-size:44px; font-weight:900} .rc-score small{color:var(--dim); font-size:16px; margin-left:4px}
+.rc-row{display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line)}
+.rc-row .t{flex:1; min-width:0} .rc-row small{display:block; color:var(--dim); font-size:12px}
+.rc-bar{width:70px; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; flex:none}
+.rc-bar i{display:block; height:100%; background:var(--accent); border-radius:4px}
+#radio{position:fixed; left:8px; right:8px; top:calc(var(--safeT) + 6px); z-index:55; display:none; align-items:center; gap:10px; padding:8px 8px 8px 12px; border-radius:16px;
+  background:linear-gradient(135deg,#1d2a52,#24366e); color:#e8eeff; border:1px solid #4d64b8; box-shadow:0 10px 30px rgba(0,0,0,.5); font-size:14px}
+#radio.on{display:flex; animation:drop .3s cubic-bezier(.2,1.4,.4,1)}
+#radio.again{background:linear-gradient(135deg,#5a1d1d,#7a2a2a); border-color:#d55}
+#radio .ri{font-size:20px} #radio .rt{flex:1; min-width:0; font-weight:600}
+#radio .rn{font-size:11px; font-weight:800; opacity:.8}
+#radio button{background:#9db4ff; color:#0b1636; font-weight:900; border-radius:12px; padding:12px 14px; letter-spacing:.06em}
+.seats{display:grid; gap:8px; margin-top:10px}
+.seat{text-align:left; padding:12px 14px; border-radius:14px; background:var(--panel2); border:1px solid var(--line)}
+.seat b{display:block} .seat small{color:var(--dim)}
+.seat:active{border-color:var(--accent)}
+.link{color:var(--accent); font-weight:800; text-decoration:underline; padding:2px 0}
+.nots{display:grid; grid-template-columns:repeat(3,1fr); gap:6px}
+.nt{padding:8px 6px; border-radius:12px; border:1px solid var(--line); background:var(--panel2); text-align:center}
+.nt b{display:block; font-size:12px} .nt small{color:var(--dim); font-size:10px}
+.nt.need{border-color:var(--amber); box-shadow:0 0 0 1px var(--amber) inset} .nt.need small{color:var(--amber); font-weight:700}
+.nt.done{background:color-mix(in srgb, var(--teal) 25%, var(--panel2)); border-color:var(--teal)}
+/* sonar sweep on the map */
+.sweep{position:absolute; inset:-50%; pointer-events:none; background:conic-gradient(from 0deg, transparent 0 320deg, color-mix(in srgb, var(--lantern) 9%, transparent) 358deg, transparent 360deg); animation:beam 6s linear infinite; z-index:1; mix-blend-mode:screen}
+body.light .sweep{mix-blend-mode:multiply; opacity:.5}
+</style>
+</head>
+<body>
+<div id="splash"><div class="in"><svg width="120" height="140" viewBox="0 0 120 140">
+ <g class="beam"><path d="M60 34 L200 10 L200 58 Z" fill="rgba(255,230,140,.22)"/><path d="M60 34 L-80 10 L-80 58 Z" fill="rgba(255,230,140,.12)"/></g>
+ <path d="M48 46h24l8 84H40z" fill="#e8efe9"/><path d="M50 62h20l1 10H49zM46 92h28l1 10H45z" fill="#c33"/>
+ <rect x="47" y="26" width="26" height="20" rx="3" fill="#ffd27a"/><path d="M60 8l16 18H44z" fill="#2c3a33"/><rect x="34" y="128" width="52" height="6" rx="2" fill="#2c3a33"/></svg>
+ <h1>MORBIUS</h1><p>MOBILE · MANUAL MODE</p></div></div>
+<div id="ring"><span class="ph">☎</span><div class="t"><b id="ringT">Incoming call</b><small id="ringS"></small></div><button id="ringNo" aria-label="Let it go" style="background:transparent;color:#eafff1;padding:12px 8px">✕</button><button id="ringGo">Answer</button></div>
+<div id="party"></div>
+<div id="radio"><span class="ri">📻</span><span class="rt"></span><span class="rn"></span><button id="radioCopy">COPY</button></div>
+<div id="app">
+  <div id="top">
+    <span style="color:var(--accent)"><svg class="lh" viewBox="0 0 26 30"><path d="M10 9h6l2 19H8z" fill="currentColor" opacity=".9"/><rect x="9" y="5" width="8" height="4" rx="1" fill="#ffd27a"/><path d="M13 1l5 4H8z" fill="currentColor"/><rect x="11" y="14" width="4" height="2" fill="var(--panel)"/><rect x="10.5" y="20" width="5" height="2" fill="var(--panel)"/></svg></span><div class="brand">MORBIUS<small>MOBILE · MANUAL MODE</small></div>
+    <div class="sp"></div>
+    <div id="clock" class="mono">--:--:--</div>
+    <button class="iconbtn" id="bSettings" aria-label="Settings">⚙︎</button>
+  </div>
+  <div id="simBan">SIMULATION · PRACTICE ONLY · NOTHING HERE GOES INTO OIE</div>
+  <div id="alertBar"></div>
+  <div id="views">
+    <section class="view on" id="v-calls"></section>
+    <section class="view" id="v-units"></section>
+    <section class="view" id="v-map">
+      <div id="mapWrap"><svg id="mapSvg" xmlns="http://www.w3.org/2000/svg"></svg><div class="sweep"></div></div>
+      <div class="mlegend" id="mLegend"></div>
+      <div class="mtools">
+        <button class="iconbtn" id="mIn" aria-label="Zoom in">＋</button>
+        <button class="iconbtn" id="mOut" aria-label="Zoom out">－</button>
+        <button class="iconbtn" id="mHome" aria-label="Whole region">⌂</button>
+      </div>
+      <div class="mpop" id="mPop"></div>
+    </section>
+    <section class="view" id="v-hist"></section>
+    <button id="cmdBtn">⌨ COMMAND</button>
+    <button id="fab" aria-label="New call">＋</button>
+    <nav id="tabs">
+      <button data-v="calls" class="on"><b>☎</b>Calls<span class="badge" id="bdgCalls" hidden></span></button>
+      <button data-v="units"><b>🚑</b>Units</button>
+      <button data-v="map"><b>🗺</b>Map</button>
+      <button data-v="hist"><b>🕘</b>History</button>
+    </nav>
+  </div>
+</div>
+<div id="scrim"></div>
+<div id="sheets"></div>
+<div id="toast"></div>
+
+<div id="lock" hidden>
+  <div class="lk-in">
+    <img src="icon-512.png" alt="" class="lk-pic">
+    <h1>MORBIUS MOBILE</h1>
+    <p>The response plans on this app are locked. Type your Oasis # to open them. You only need to do this once on this phone.</p>
+    <form id="lkForm" autocomplete="off">
+      <div class="lk-row"><input id="lkOasis" inputmode="numeric" placeholder="Oasis #" aria-label="Oasis number" maxlength="7">
+      <button id="lkGo" type="submit">Unlock</button></div>
+    </form>
+    <div id="lkMsg" role="status"></div>
+  </div>
+</div>
+<style>
+#lock{position:fixed; inset:0; z-index:200; background:radial-gradient(ellipse at 50% 30%, #12261c, #050807 75%); color:#dbeee2; display:grid; place-items:center; padding:24px}
+#lock[hidden]{display:none}
+.lk-in{max-width:380px; width:100%; text-align:center}
+.lk-pic{width:150px; height:150px; border-radius:34px; box-shadow:0 0 50px rgba(65,250,69,.25); object-fit:cover}
+#lock h1{letter-spacing:.3em; font-size:22px; color:#41FA45; margin:18px 0 6px}
+#lock p{color:#9db8a8; font-size:14px; margin:0 0 18px}
+#lkForm{display:flex; flex-direction:column; gap:8px}
+.lk-row{display:flex; gap:8px}
+#lkOasis{flex:1; min-width:0; font-size:18px; padding:14px; border-radius:14px; border:1px solid #2d4a3a; background:#0d1612; color:#fff; text-align:center; letter-spacing:.2em}
+#lkGo{padding:0 18px; border-radius:14px; border:0; background:#41FA45; color:#06240c; font-weight:800; font-size:16px}
+#lkMsg{min-height:22px; margin-top:12px; font-size:14px}
+#lkMsg.bad{color:#ff7b7b}
+</style>
+<script>
+/* The plans travel locked (AES-256-GCM). Each person on the Oasis list has their own slot that their Oasis # opens
+   (PBKDF2-SHA256). Unlocked once, the plans stay on this phone. Each time the app opens with a signal it fetches
+   the file again: a newer file replaces the plans, and a number that no longer opens it loses them. */
+(function(){
+  const DKEY = "morbius.mobile.plans.v1", OKEY = "morbius.mobile.oasis.v1", VKEY = "morbius.mobile.plansver.v1", NSALT = "morbius-mobile-oasis-v1:";
+  const digits = s => String(s || "").replace(/^\s*l/i, "").replace(/\D/g, "");
+  const b = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const hex = buf => [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, "0")).join("");
+  async function nameKey(n){ return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(NSALT + n))).slice(0, 20); }
+  async function getFile(){ const r = await fetch("mb-data.enc", {cache:"no-cache"}); if(!r.ok) throw new Error("file"); const f = await r.json(); if(!f || !f.keys || !f.ct) throw new Error("file"); return f; }
+  /* null = this number has no slot in the file; otherwise the plans as text */
+  async function openWith(f, n){
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(n), "PBKDF2", false, ["deriveKey"]);
+    const wk = await crypto.subtle.deriveKey({name:"PBKDF2", salt:b(f.salt), iterations:f.iter, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+    for(const slot of f.keys){
+      let raw; try{ raw = await crypto.subtle.decrypt({name:"AES-GCM", iv:b(slot.i)}, wk, b(slot.k)); }catch(e){ continue; }
+      const dk = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+      return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:b(f.iv)}, dk, b(f.ct)));
+    }
+    return null;
+  }
+  function start(){ const code = document.getElementById("appCode"); const sc = document.createElement("script"); sc.textContent = code.textContent; document.body.appendChild(sc); }
+  function stored(){ try{ const j = localStorage.getItem(DKEY), o = localStorage.getItem(OKEY); if(j && o){ window.MBDATA = JSON.parse(j); return o; } }catch(e){} return null; }
+  function keep(txt, n, f){ try{ localStorage.setItem(DKEY, txt); localStorage.setItem(OKEY, n); localStorage.setItem(VKEY, f.iv); }catch(e){} }
+  async function setUser(n){ const names = (window.MBDATA && window.MBDATA.NAMES) || {}; window.MB_USER = {oasis:n, name:names[await nameKey(n)] || ""}; }
+  function wipe(){ try{ [DKEY, OKEY, VKEY].forEach(k => localStorage.removeItem(k)); }catch(e){} }
+  window.MB_FORGET_PLANS = () => { wipe(); location.reload(); };
+  function showLock(note){
+    const lock = document.getElementById("lock"), msg = document.getElementById("lkMsg"), oas = document.getElementById("lkOasis");
+    lock.hidden = false; if(note){ msg.className = "bad"; msg.textContent = note; }
+    setTimeout(() => oas.focus(), 300);
+    document.getElementById("lkForm").addEventListener("submit", async e => {
+      e.preventDefault(); const n = digits(oas.value);
+      if(n.length < 5 || n.length > 6){ msg.className = "bad"; msg.textContent = "Type your Oasis # (5 or 6 digits)."; oas.focus(); return; }
+      msg.className = ""; msg.textContent = "Unlocking…";
+      let f, txt; try{ f = await getFile(); txt = await openWith(f, n); }
+      catch(err){ msg.className = "bad"; msg.textContent = "No signal. Connect once to unlock."; return; }
+      if(!txt){ msg.className = "bad"; msg.textContent = "That Oasis # isn't on the list. Check it, or ask Andrew."; oas.select(); return; }
+      window.MBDATA = JSON.parse(txt); keep(txt, n, f);
+      await setUser(n); lock.hidden = true; start();
+    });
+  }
+  window.addEventListener("DOMContentLoaded", async () => {
+    const n = stored();
+    if(!n){ wipe(); const why = sessionStorage.getItem("mbm.removed"); sessionStorage.removeItem("mbm.removed"); showLock(why ? "Your Oasis # is no longer on the list, so the plans were removed from this phone." : ""); return; }
+    await setUser(n); start();
+    /* With a signal, check again. Offline or a bad answer: keep working with what is on the phone. */
+    let f; try{ f = await getFile(); }catch(e){ return; }
+    let ver = null; try{ ver = localStorage.getItem(VKEY); }catch(e){}
+    if(ver === f.iv) { /* same file: still re-check, a number can only lose its slot in a new file */ return; }
+    let txt; try{ txt = await openWith(f, n); }catch(e){ return; }
+    if(!txt){ wipe(); try{ localStorage.removeItem("morbius.mobile.v1"); }catch(e){} sessionStorage.setItem("mbm.removed", "1"); location.reload(); return; }
+    keep(txt, n, f); /* newer plans take effect next time the app opens */
+  });
+})();
+</script>
+
+<script type="text/x-morbius" id="appCode">
+"use strict";
+/* =====================================================================
+   MORBIUS MOBILE — an experimental, phone-first rebuild of Morbius.
+   Separate from The Lantern Room/Fang Rock/Morbius.html, which it never
+   touches. Reference data (MPDS 2025 plans, cancel codes, statuses, bases)
+   comes from mb-data.js, extracted from Morbius.html. Everything else is
+   new. Board data is kept on this phone only (localStorage).
+   ===================================================================== */
+const D = window.MBDATA;
+const KEY = "morbius.mobile.v1";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const now = () => Date.now();
+const pad = n => String(n).padStart(2, "0");
+const hms = t => { if(!t) return "—"; const d = new Date(t); return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds()); };
+const hm = t => { if(!t) return "—"; const d = new Date(t); return pad(d.getHours())+":"+pad(d.getMinutes()); };
+const dur = ms => { ms = Math.max(0, ms|0); const s = Math.floor(ms/1000), h = Math.floor(s/3600), m = Math.floor(s%3600/60); return (h ? h+":"+pad(m) : m)+":"+pad(s%60); };
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+/* ---------- reference tables ---------- */
+const TIMES = D.TIMES, TBY = Object.fromEntries(TIMES.map(t => [t.k, t]));
+const UNIT_STAGES = ["ntf","enr","arr","ptc","dpt","ard","toc","ava"];
+const STATUS_ORDER = [["ava","AVA"],["toc","TOC"],["ard","ARD"],["dpt","DPT"],["arr","ARR"],["enr","ENR"],["ntf","NTF"]];
+const TOWNS = {SC:"St. Catharines", NF:"Niagara Falls", WE:"Welland", TH:"Thorold", PC:"Port Colborne", PH:"Pelham",
+  FE:"Fort Erie", GR:"Grimsby", TL:"Lincoln", NO:"Niagara-on-the-Lake", WL:"West Lincoln", WF:"Wainfleet", OUTSIDE:"Outside Niagara"};
+const FREE_ST = {AVA:1, BSEH:1, AP:1, ENP:1, BSE:1, LA:1, D1:1};
+const AT_BASE = {BSE:1, BSEH:1};
+const ASSIGN_SECS = {"1":15, "2":60, "2H":60, "2T":60, "3":600, "3T":600};
+const IDLE_ST = ["BSEH","AP","ENP","BSE","LA","CAV","STR","SS","D1","AD","VS","OOS","EOS"];
+
+/* town anchors: the average of each town's bases, else the one Morbius carries */
+const ANCHOR = {};
+(function(){
+  const acc = {};
+  D.BASES.forEach(b => { (acc[b.city] = acc[b.city] || []).push(b); });
+  for(const k in acc){ const a = acc[k]; ANCHOR[k] = {lat:a.reduce((s,b)=>s+b.lat,0)/a.length, lng:a.reduce((s,b)=>s+b.lng,0)/a.length}; }
+  Object.assign(ANCHOR, D.TOWN_ANCHORS);
+  if(!ANCHOR.TL) ANCHOR.TL = {lat:43.16, lng:-79.43};
+  if(!ANCHOR.WL) ANCHOR.WL = {lat:43.10, lng:-79.55};
+})();
+const baseBy = code => D.BASES.find(b => b.code === code);
+/* emergency departments, approximate spots, for trucks to drive to on the map */
+const HOSP = [{n:"St. Catharines Site", lat:43.1467, lng:-79.2829}, {n:"Greater Niagara (Niagara Falls)", lat:43.0937, lng:-79.0965},
+  {n:"Welland Site", lat:42.9868, lng:-79.2543}, {n:"West Lincoln Memorial (Grimsby)", lat:43.1925, lng:-79.5582}];
+const nearHosp = p => HOSP.slice().sort((a, b) => km(p, a) - km(p, b))[0];
+
+/* ---------- MPDS ---------- */
+const MPDS = new Map(); const MPDS_LIST = [];
+D.MPDS_ROWS.split("\n").forEach(line => {
+  const p = line.split(" "); if(p.length !== 5) return;
+  const r = {c:p[0], d:D.MPDS_D[+p[1]], t1:D.MPDS_P[+p[2]], t2:D.MPDS_P[+p[3]], oa:D.MPDS_P[+p[4]]};
+  MPDS.set(p[0].toUpperCase(), r); MPDS_LIST.push(r);
+});
+const CARDS = D.MPDS_CARDS.split("\n").map(l => { const [n, name, subs] = l.split("|"); return {n, name, subs:(subs||"").split("~").filter(Boolean)}; });
+const cardName = n => (CARDS.find(c => c.n === n) || {}).name || "";
+function sfxMeaning(code){
+  const m = /^(\d{2})([A-Za-z])(\d{2})([A-Za-z]*)$/.exec(code); if(!m || !m[4]) return "";
+  const t = D.MPDS_SUFFIX[m[1]]; return (t && t[m[4]]) || "";
+}
+const planTier = city => !city ? "t1" : city === "OUTSIDE" ? "oa" : (D.PLAN_TIER[city] || "t1");
+function planFor(r, city){ const col = planTier(city); return {plan:r[col] || r.t1, col}; }
+const priOfPlan = p => String(p||"").split("-")[0] || "";
+function decodePlan(plan){
+  const parts = String(plan||"").split("-");
+  const [p, dir, res, ally, note] = [parts[0], parts[1], parts[2], parts[3], parts.slice(4).join("-")];
+  const words = {CU:"Closest unit", CTU:"Closest transport unit", TU:"Any transport unit in time", ATU:"ACP transport", PTU:"PCP transport",
+    ECN:"Emerg. Comms Nurse", CARE:"CARE unit", FIT:"FIT unit", MHRT:"Mental Health team", SRU:"Special Response Unit",
+    FD:"Fire", FN:"Fire (notify)", PD:"Police", AIR:"Air ambulance", PS:"Page Paramedic Supervisor", DNH:"Do not hold", DO:"Duty Officer"};
+  const tr = s => String(s||"").replace(/[A-Z]{2,5}/g, w => words[w] ? w+" ("+words[w]+")" : w);
+  return [["Priority", p], ["Direction", dir || "none"], ["Resources", tr(res)], ["Allied", tr(ally) || "none"], ["Notify", tr(note) || "none"]];
+}
+
+/* ---------- state ---------- */
+let S = load();
+function blank(){ return {v:1, desk:7, oasis:(window.MB_USER && window.MB_USER.oasis) || "", theme:"dark", sound:true, seq:{}, calls:[], units:[], hist:[], simOn:true, game:{on:false, seat:"both", speed:5, next:0, ring:null, taking:false, report:false, radio:[]}}; }
+function load(){ try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.v === 1){ s.game = s.game || {on:false, speed:5, next:0, ring:null}; s.game.radio = s.game.radio || []; s.game.seat = s.game.seat || "both"; return s; } }catch(e){} return null; }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("Could not save on this phone"); } }
+const callById = id => S.calls.find(c => c.id === id) || S.hist.find(c => c.id === id);
+const unitById = id => S.units.find(u => u.id === String(id).toUpperCase());
+function nextRun(){ const d = S.desk; S.seq[d] = ((S.seq[d] || 0) % 9999) + 1; return d + "-" + String(S.seq[d]).padStart(4, "0"); }
+
+/* a unit's status is derived from its current assignment, never stored twice */
+function assignment(u){ if(!u.call) return null; const c = S.calls.find(c => c.id === u.call); return c ? c.units.find(a => a.u === u.id) : null; }
+function ustatus(u){
+  const a = assignment(u);
+  if(a){ for(const [k, s] of STATUS_ORDER) if(a[k]) return s; return "NTF"; }
+  return u.st || "AVA";
+}
+function upos(u){
+  const a = assignment(u), c = a && S.calls.find(c => c.id === u.call);
+  if(c && (a.ard || a.toc)){ const hp = a.dest || nearHosp(c); return {lat:hp.lat, lng:hp.lng}; }
+  if(c && a.dpt){ const hp = a.dest || nearHosp(c); const k = Math.max(0, Math.min(1, (now() - a.dpt) / (a.trMs || 600000)));
+    return {lat:c.lat + (hp.lat - c.lat) * k, lng:c.lng + (hp.lng - c.lng) * k}; }
+  if(c && (a.arr || a.ptc)) return {lat:c.lat, lng:c.lng};
+  if(c && a.enr && a.from){ /* en route: slide along the line toward the call */
+    const k = Math.max(0, Math.min(1, (now() - a.enr) / (a.etaMs || 600000)));
+    return {lat:a.from.lat + (c.lat - a.from.lat) * k, lng:a.from.lng + (c.lng - a.from.lng) * k};
+  }
+  if(!a && u.drive){ const d = u.drive, k = Math.max(0, Math.min(1, (now() - d.at) / d.ms));
+    return {lat:d.from.lat + (d.to.lat - d.from.lat) * k, lng:d.from.lng + (d.to.lng - d.from.lng) * k}; }
+  return u.pos || (baseBy(u.base) || {lat:43.1, lng:-79.2});
+}
+
+/* ---------- distance & recommend ---------- */
+function km(a, b){ const R = 6371, r = x => x*Math.PI/180; const dLa = r(b.lat-a.lat), dLo = r(b.lng-a.lng);
+  const h = Math.sin(dLa/2)**2 + Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+const hiPri = p => ["1","2","2H","2T"].includes(p);
+function eta(u, c){ /* straight line x1.3 for roads, 70 km/h, plus chute time when the crew is at base */
+  const d = km(upos(u), c) * 1.3; let min = d / 70 * 60;
+  if(AT_BASE[ustatus(u)]) min += hiPri(c.pri) ? 1.5 : 3;
+  return min;
+}
+function candidates(c){
+  const p = c.pri || "3"; const isP1 = p === "1", isP2 = hiPri(p) && !isP1;
+  const list = S.units.filter(u => !c.units.some(a => a.u === u.id && !a.ava)).map(u => ({u, st:ustatus(u), eta:eta(u, c)}));
+  list.sort((a, b) => a.eta - b.eta);
+  const normal = list.filter(x => FREE_ST[x.st] && x.st !== "D1");
+  list.forEach(x => {
+    const st = x.st;
+    if(FREE_ST[st]) x.ok = true;
+    else if(st === "STR" || st === "CAV"){
+      if(isP1) x.ok = true;
+      else if(isP2){ x.ok = !normal.some(n => n.eta <= 15); x.why = x.ok ? "P2: nobody else within 15 min" : "P2 only if no other unit within 15 min"; }
+      else { x.ok = false; x.why = "Never P3–5"; }
+    }
+    else if(st === "SS"){ x.ok = hiPri(p); if(!x.ok) x.why = "Start of shift: P1/P2 only"; }
+    else if(st === "AD"){ x.ok = true; x.why = "Admin: check with crew"; }
+    else { x.ok = false; x.why = D.STATUS_WHAT[st] || "Committed"; }
+    if(st === "D1") x.why = "Can respond, cannot transport";
+  });
+  return list;
+}
+
+/* ---------- sample data (all invented) ---------- */
+function seed(){
+  S = blank();
+  const units = [["2101","ATU","72101"],["2102","PTU","72102"],["2103","ATU","72103"],["2104","PTU","72104"],["2105","ATU","72105"],
+    ["2107","PTU","72107"],["2108","ATU","72108"],["2109","PTU","72109"],["2110","ATU","72110"],["2111","PTU","72111"],
+    ["2113","ATU","72113"],["2116","ATU","72116"],["2117","PTU","72117"],["2124","ATU","72124"],["2125","PTU1","72125"],["S1","SUP-A","72120"]];
+  S.units = units.map(([id, pcl, base]) => ({id, pcl, base, st:"BSEH", call:null, pos:null, note:""}));
+  unitById("2110").st = "CAV"; unitById("2125").st = "D1"; unitById("2109").st = "VS";
+  const pick = (code, card) => MPDS.get(code) || MPDS_LIST.find(r => r.c.startsWith(card));
+  const mk = (addr, city, code, card, agoMin, assigned) => {
+    const r = pick(code, card), pl = planFor(r, city), a = ANCHOR[city];
+    const c = {id:uid(), run:nextRun(), addr, city, phone:"905-555-01"+pad(Math.floor(Math.random()*90)+10), det:r.c, desc:r.d,
+      plan:pl.plan, planCol:pl.col, pri:priOfPlan(pl.plan), lat:a.lat + (Math.random()-.5)*.03, lng:a.lng + (Math.random()-.5)*.04,
+      t0:now()-agoMin*60000-40000, t1:now()-agoMin*60000, units:[], cmts:[{t:now()-agoMin*60000, by:"SIM", txt:"Sample call, invented for practice."}], closed:null};
+    S.calls.push(c);
+    (assigned||[]).forEach(([id, stages]) => {
+      const a = {u:id}; let t = c.t1 + 30000; stages.forEach(k => { a[k] = t; t += 4*60000; }); c.units.push(a); unitById(id).call = c.id; c.firstNtf = c.firstNtf || a.ntf;
+      const b = baseBy(unitById(id).base); a.from = {lat:b.lat, lng:b.lng}; a.etaMs = 9*60000;
+    });
+    return c;
+  };
+  mk("100 Sample St", "SC", "10D04", "10", 14, [["2101",["ntf","enr","arr"]]]);
+  mk("45 Training Cres", "WE", "17B01", "17", 6, [["2108",["ntf","enr"]]]);
+  mk("9 Lighthouse Lane", "NF", "26A01", "26", 2, []);
+  mk("22 Demo Rd", "GR", "12D02", "12", 0.1, []);
+  save();
+}
+if(!S) seed();
+
+/* ---------- ui helpers ---------- */
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2200); }
+function buzz(p){ if(navigator.vibrate) try{ navigator.vibrate(p); }catch(e){} }
+let actx = null;
+function beep(f, ms){ if(!S.sound) return; try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.value = f; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(.12, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + ms/1000);
+  o.start(); o.stop(actx.currentTime + ms/1000); }catch(e){} }
+const priCls = p => "p-" + (p || "");
+const priChip = p => '<span class="prio '+priCls(p)+'">'+esc(p ? "P"+p : "—")+'</span>';
+const stChip = (id, st) => '<span class="ustat s-'+esc(st)+'"><i></i>'+esc(id)+' '+esc(st)+'</span>';
+
+/* sheets: a stack, so a picker can open over a call and close back to it */
+const stack = [];
+function openSheet(html, opts){
+  opts = opts || {};
+  const el = document.createElement("div"); el.className = "sheet" + (opts.full ? " full" : ""); el.innerHTML = '<div class="grab"></div>' + html;
+  $("#sheets").appendChild(el); stack.push({el, onClose:opts.onClose, refresh:opts.refresh});
+  $("#scrim").classList.add("on"); requestAnimationFrame(() => el.classList.add("on"));
+  const grab = el.querySelector(".grab"); let y0 = null;
+  el.querySelector(".sh") && el.querySelector(".sh").addEventListener("touchstart", e => { y0 = e.touches[0].clientY; }, {passive:true});
+  grab.addEventListener("touchstart", e => { y0 = e.touches[0].clientY; }, {passive:true});
+  el.addEventListener("touchend", e => { if(y0 != null && e.changedTouches[0].clientY - y0 > 80) closeSheet(); y0 = null; });
+  return el;
+}
+function closeSheet(){
+  const s = stack.pop(); if(!s) return; s.el.classList.remove("on"); setTimeout(() => s.el.remove(), 260);
+  if(!stack.length) $("#scrim").classList.remove("on");
+  if(s.onClose) s.onClose();
+}
+function closeAll(){ while(stack.length) closeSheet(); }
+$("#scrim").addEventListener("click", closeSheet);
+window.addEventListener("popstate", () => { if(stack.length) closeSheet(); });
+function sheetHead(title, right){ return '<div class="sh"><h3>'+title+'</h3>'+(right||"")+'<button class="iconbtn" data-x="close" aria-label="Close">✕</button></div>'; }
+document.addEventListener("click", e => { const x = e.target.closest("[data-x=close]"); if(x) closeSheet(); });
+
+function confirmBox(title, body, okText, warn){
+  return new Promise(res => {
+    let done = false;
+    const el = openSheet(sheetHead(esc(title)) + '<div class="sb">'+body+'</div><div class="sf"><button class="btn grow" data-a="no">Back</button><button class="btn grow '+(warn?"warn":"pri")+'" data-a="yes">'+esc(okText||"OK")+'</button></div>',
+      {onClose:() => { if(!done) res(false); }});
+    el.querySelector("[data-a=no]").onclick = () => { closeSheet(); };
+    el.querySelector("[data-a=yes]").onclick = () => { done = true; closeSheet(); res(true); };
+  });
+}
+
+/* ---------- tabs ---------- */
+let VIEW = "calls";
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => show(b.dataset.v));
+function show(v){
+  VIEW = v; document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "v-"+v));
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  render();
+}
+
+/* ---------- CALLS ---------- */
+let callFilter = "all";
+function lateCall(c){ const lim = ASSIGN_SECS[c.pri]; return lim && !c.units.length && (now() - c.t1)/1000 > lim; }
+function renderCalls(){
+  const v = $("#v-calls");
+  const order = p => (["1","2H","2","2T","3","3T","4","4T","5","5T","8","V","X"].indexOf(p)+1) || 99;
+  let calls = S.calls.slice().sort((a, b) => order(a.pri) - order(b.pri) || a.t1 - b.t1);
+  const pend = calls.filter(c => !c.units.length);
+  if(callFilter === "pend") calls = pend;
+  if(callFilter === "act") calls = calls.filter(c => c.units.length);
+  let h = '<div class="h"><h2>Active calls</h2><span class="cnt">'+S.calls.length+' open · '+pend.length+' waiting</span></div>'
+    + '<div class="chips" style="margin-bottom:10px">'
+    + [["all","All"],["pend","Waiting for a unit"],["act","Has a unit"]].map(([k, t]) => '<button class="chip'+(callFilter===k?" on":"")+'" data-cf="'+k+'">'+t+'</button>').join("")
+    + '</div>';
+  h = gamePanel() + h;
+  if(calls.length) h += '<div class="hint">Swipe a call → to recommend a unit · ← to move its crew to the next status</div>';
+  if(!calls.length) h += '<div class="empty">No calls here.<br><br>Tap <b>＋</b> to take a new call.</div>';
+  calls.forEach(c => {
+    const late = lateCall(c);
+    h += '<div class="card swipe'+(late?" late":"")+'" data-sw="'+c.id+'"><div class="sw"><span class="r">RECOMMEND →</span><span class="l">← NEXT STATUS</span></div><button class="ccard '+priCls(c.pri)+'" data-call="'+c.id+'"><div class="stripe"></div><div class="body">'
+      + '<div class="r1">'+priChip(c.pri)+'<span class="run mono">'+esc(c.run)+'</span><span class="pcl">'+esc(c.city||"?")+'</span><span class="age mono" data-age="'+c.id+'">'+dur(now()-c.t1)+'</span></div>'
+      + '<div class="addr">'+esc(c.addr || "No address yet")+'</div>'
+      + '<div class="det">'+esc(c.det ? c.det+" · "+c.desc : "No determinant yet")+'</div>'
+      + '<div class="ulist">'+(c.units.length ? c.units.filter(a => !a.ava).map(a => stChip(a.u, ustatus(unitById(a.u)))).join("") || '<span class="noUnit">All units cleared</span>'
+          : '<span class="noUnit">NO UNIT ASSIGNED</span>')+'</div>'
+      + '</div></button></div>';
+  });
+  v.innerHTML = h;
+  v.querySelectorAll("[data-cf]").forEach(b => b.onclick = () => { callFilter = b.dataset.cf; renderCalls(); });
+  v.querySelectorAll("[data-call]").forEach(b => b.onclick = e => { if(b.dataset.swiped){ delete b.dataset.swiped; return; } openCall(b.dataset.call); });
+  v.querySelectorAll("[data-sw]").forEach(swiper);
+  wireGame(v);
+}
+/* swipe a call card: right = recommend, left = next status for its crew */
+function swiper(card){
+  const btn = card.querySelector(".ccard"); let x0 = null, y0 = 0, dx = 0, on = false;
+  card.addEventListener("pointerdown", e => { x0 = e.clientX; y0 = e.clientY; dx = 0; on = false; });
+  card.addEventListener("pointermove", e => {
+    if(x0 == null) return; dx = e.clientX - x0;
+    if(!on && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(e.clientY - y0)){ on = true; card.classList.add("dragging"); try{ card.setPointerCapture(e.pointerId); }catch(_){} }
+    if(on){ btn.style.transform = "translateX("+dx+"px)"; card.querySelector(".sw .r").style.opacity = dx > 0 ? Math.min(1, dx/90) : 0; card.querySelector(".sw .l").style.opacity = dx < 0 ? Math.min(1, -dx/90) : 0; }
+  });
+  const end = () => {
+    if(x0 == null) return; x0 = null; card.classList.remove("dragging"); btn.style.transform = "";
+    if(!on) return; btn.dataset.swiped = "1"; setTimeout(() => delete btn.dataset.swiped, 50);
+    const c = S.calls.find(x => x.id === card.dataset.sw); if(!c) return;
+    if(dx > 90){ buzz(20); assignSheet(c, true); }
+    else if(dx < -90){
+      const a = c.units.find(x => !x.ava);
+      if(!a){ toast("No crew on "+c.run+" yet. Swipe → to recommend one."); return; }
+      const k = UNIT_STAGES.find(s => !a[s] && s !== "ptc"); stamp(c, a, k);
+    }
+  };
+  card.addEventListener("pointerup", end); card.addEventListener("pointercancel", end);
+}
+
+/* ---------- PRACTICE SHIFT: calls ring in, crews move by themselves ---------- */
+const gameSpeed = () => (S.game && S.game.on ? S.game.speed : 1);
+const G = () => S.game;
+const isDispSeat = () => G().on && G().seat !== "ct";
+function ring(svg, pct, col){ const r = 15, C = 2*Math.PI*r; return '<svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="'+r+'" fill="none" stroke="var(--line)" stroke-width="5"/>'
+  + '<circle cx="19" cy="19" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="5" stroke-linecap="round" stroke-dasharray="'+(C*pct)+' '+C+'" transform="rotate(-90 19 19)"/></svg>'; }
+function shiftStats(){
+  const since = G().started || 0;
+  const prac = S.hist.filter(c => c.score && c.t1 >= since);
+  const avgScore = prac.length ? Math.round(prac.reduce((a, c) => a + c.score.total, 0) / prac.length) : 0;
+  return {prac:prac.length, avgScore, stars:prac.reduce((a, c) => a + c.score.stars, 0)};
+}
+
+/* ---------- driving: move-ups, going home ---------- */
+function driveTo(u, code, arrive){
+  const b = baseBy(code); if(!b) return; const p = upos(u);
+  u.drive = {code, arrive, from:{lat:p.lat, lng:p.lng}, to:{lat:b.lat, lng:b.lng}, at:now(), ms:Math.max(12000, km(p, b) * 1.3 / 70 * 3600000 / gameSpeed())};
+  u.st = "ENP"; if(arrive === "BSE") u.postTo = code;
+}
+function sendHome(u){ if(G().on) driveTo(u, u.base, "BSEH"); }
+function driveTick(){
+  S.units.forEach(u => { const d = u.drive; if(!d || u.call) return;
+    if(now() - d.at >= d.ms){ u.drive = null; u.st = d.arrive; u.pos = {lat:d.to.lat, lng:d.to.lng}; if(d.arrive === "BSEH") u.postTo = ""; save(); render(); } });
+}
+
+/* ---------- coverage: every town with a base wants a free crew within 10 minutes ---------- */
+const ZONES = [...new Set(D.BASES.filter(b => /^\d+$/.test(b.code)).map(b => b.city))].filter(z => TOWNS[z]);
+const COVER_MIN = 10;
+const travelMin = (p, q) => km(p, q) * 1.3 / 70 * 60;
+function coverers(z, without){ const t = ANCHOR[z];
+  return S.units.filter(u => u !== without && FREE_ST[ustatus(u)] && ustatus(u) !== "D1" && !u.call).map(u => ({u, m:travelMin(upos(u), t)})).filter(x => x.m <= COVER_MIN); }
+function uncovered(){ return ZONES.filter(z => !coverers(z).length); }
+function moveUpSheet(z){
+  const t = ANCHOR[z]; const bases = D.BASES.filter(b => b.city === z && !["72120","72123"].includes(b.code));
+  let code = (bases[0] || {}).code;
+  const el = openSheet('<div id="mu"></div>', {full:true});
+  const paint = () => {
+    const b = baseBy(code);
+    const list = S.units.filter(u => FREE_ST[ustatus(u)] && ustatus(u) !== "D1" && !u.call).map(u => {
+      const left = ZONES.filter(y => y !== z && coverers(y).length && !coverers(y, u).length);
+      return {u, m:travelMin(upos(u), b), left};
+    }).sort((p, q) => (p.left.length - q.left.length) || (p.m - q.m));
+    let h = sheetHead("Cover "+esc(TOWNS[z])) + '<div class="sb"><div class="cmdhelp">'+esc(TOWNS[z])+' has no free crew within '+COVER_MIN+' minutes. Post a crew to one of its bases.</div>'
+      + '<label class="f">Base</label><div class="chips">'+bases.map(x => '<button class="chip'+(x.code===code?" on":"")+'" data-b="'+x.code+'">'+esc(x.abbr+" "+x.name)+'</button>').join("")+'</div>'
+      + '<div class="grp">Free crews (best move first)</div>'
+      + list.map(x => '<button class="li" data-u="'+esc(x.u.id)+'"><span class="code">'+esc(x.u.id)+'</span><div class="t"><span class="ustat s-'+esc(ustatus(x.u))+'"><i></i>'+esc(ustatus(x.u))+'</span> <span class="pcl">'+esc(x.u.pcl)+'</span>'
+        + '<small>'+(x.left.length ? '<span style="color:var(--red)">Leaves '+esc(x.left.map(y => TOWNS[y]).join(", "))+' uncovered</span>' : 'Leaves nobody uncovered')+'</small></div><span class="mono">'+Math.round(x.m)+' min</span></button>').join("")
+      + (list.length ? "" : '<div class="empty">No free crews.</div>') + '</div>';
+    el.querySelector("#mu").innerHTML = h; el.querySelector("#mu").style.display = "contents";
+    el.querySelectorAll("[data-b]").forEach(x => x.onclick = () => { code = x.dataset.b; paint(); });
+    el.querySelectorAll("[data-u]").forEach(x => x.onclick = () => { const u = unitById(x.dataset.u); driveTo(u, code, "BSE"); logMove(u, z); save(); closeSheet(); refreshAll(); toast(u.id+" moving up to "+baseBy(code).abbr); beep(600, 80); });
+  };
+  paint();
+}
+function logMove(u, z){ const c = S.calls.find(x => x.prac); if(c) c.cmts.push({t:now(), by:S.oasis||"SSC", txt:u.id+" moved up to cover "+TOWNS[z]}); }
+
+/* ---------- radio: crews call in, the dispatcher copies ---------- */
+const HSHORT = h => h.n.replace(/ \(.*\)/, "");
+function radioSay(m){
+  const u = m.u, a = m.a;
+  switch(m.kind){
+    case "enr": return u+", copy the call. En route.";
+    case "arr": return u+", on scene.";
+    case "ptc": return u+", with the patient.";
+    case "dpt": return u+", departing with one, CTAS "+m.ctas+", to "+m.hosp+".";
+    case "ard": return u+", arrived at "+m.hosp+".";
+    case "toc": return u+", transfer of care done.";
+    case "ava": return u+", clear and available.";
+    case "tnr": return u+", patient refused transport. We're clear.";
+    case "req": return u+", requesting "+({PD:"police, the patient is getting aggressive", FD:"fire for a lift assist", PS:"a supervisor to the scene"}[m.tok])+".";
+    case "vs":  return u+", we've got a warning light. Going out of service to fleet.";
+    case "back":return u+", back in service at base.";
+  }
+  return u+" calling.";
+}
+function radioPush(m){
+  const g = G(); if(g.radio.some(x => x.u === m.u && x.kind === m.kind)) return;
+  m.id = uid(); m.at = now(); m.last = now(); m.tries = 1; g.radio.push(m); save();
+  beep(1200, 50); setTimeout(() => beep(900, 70), 70); buzz(60); paintRadio();
+}
+function paintRadio(){
+  const g = G(), dock = $("#radio"); const m = g.on && g.radio[0];
+  if(!m){ dock.classList.remove("on"); return; }
+  dock.classList.add("on");
+  dock.querySelector(".rt").textContent = radioSay(m) + (m.tries > 1 ? "  (calling again)" : "");
+  dock.querySelector(".rn").textContent = g.radio.length > 1 ? "+" + (g.radio.length - 1) : "";
+  dock.classList.toggle("again", m.tries > 1);
+}
+function copyRadio(){
+  const g = G(), m = g.radio.shift(); if(!m) return; save();
+  const c = S.calls.find(x => x.id === m.call), wait = now() - m.at;
+  if(c){ c.radioWaits = c.radioWaits || []; c.radioWaits.push({w:wait, tries:m.tries}); }
+  const a = c && c.units.find(x => x.u === m.u && !x.ava), u = unitById(m.u);
+  if(["enr","arr","ptc","dpt","ard","toc","ava"].includes(m.kind) && a){ if(m.kind === "dpt") a.ctas = m.ctas; stamp(c, a, m.kind, m.at, true); }
+  else if(m.kind === "tnr" && a) stampSkip(c, a);
+  else if(m.kind === "req" && c){ c.notif = c.notif || {}; c.notif[m.tok] = Object.assign(c.notif[m.tok] || {}, {need:true, from:now(), why:"crew asked"}); c.cmts.push({t:m.at, by:m.u, txt:radioSay(m)}); }
+  else if(m.kind === "vs" && u){ u.st = "VS"; u.drive = null; u.backAt = now() + (240 + Math.random()*180) * 1000 / gameSpeed(); }
+  else if(m.kind === "back" && u){ u.st = "BSEH"; u.backAt = 0; }
+  buzz(15); beep(700, 40); save(); paintRadio(); refreshAll();
+}
+
+/* ---------- notifications the response plan asks for ---------- */
+const NOTIF = {FD:"Fire", PD:"Police", AIR:"Ornge (air)", PS:"Supervisor page", DO:"Duty Officer"};
+function planNotifs(plan){
+  const parts = String(plan||"").split("-"), toks = (parts[3] + "+" + parts.slice(4).join("-")).split(/[+\-]/);
+  const out = {}; toks.forEach(t => { t = t.trim(); if(t === "FN") t = "FD"; if(NOTIF[t]) out[t] = 1; }); return Object.keys(out);
+}
+function ensureNotif(c){
+  c.notif = c.notif || {};
+  planNotifs(c.plan).forEach(t => { c.notif[t] = c.notif[t] || {need:true, from:c.t1 || now(), why:"plan"}; });
+  return c.notif;
+}
+function notifHtml(c){
+  const n = ensureNotif(c); const live = !c.closed;
+  return '<div class="nots">' + Object.keys(NOTIF).map(t => { const x = n[t] || {};
+    return '<button class="nt'+(x.at?" done":x.need?" need":"")+'" data-nt="'+t+'" '+(live?"":"disabled")+'><b>'+(x.at?"✓ ":"")+esc(NOTIF[t])+'</b><small>'+(x.at ? hm(x.at) : x.need ? (x.why === "plan" ? "plan says" : "crew asked") : "optional")+'</small></button>'; }).join("") + '</div>';
+}
+function toggleNotif(c, t){
+  const n = ensureNotif(c); n[t] = n[t] || {need:false};
+  if(n[t].at){ delete n[t].at; } else { n[t].at = now(); c.cmts.push({t:now(), by:S.oasis||"SSC", txt:NOTIF[t]+" notified"}); buzz(15); }
+  save(); refreshAll();
+}
+const notifsOwed = c => Object.entries(ensureNotif(c)).filter(([t, x]) => x.need && !x.at).map(([t]) => NOTIF[t]);
+
+/* ---------- PRACTICE SHIFT ----------
+   One call at a time, with a quiet gap between calls. Seats: both, dispatcher only, call taker only. */
+const SEATS = {both:"Call taker + Dispatcher", disp:"Dispatcher only", ct:"Call taker only"};
+const STEPSBY = {both:[["ring","Phone rings"],["take","Take the call"],["send","Send a crew"],["way","Crew on the way"],["work","Crew working"],["report","Report card"]],
+  disp:[["send","Send a crew"],["way","Crew on the way"],["work","Crew working"],["report","Report card"]],
+  ct:[["ring","Phone rings"],["take","Take the call"],["way","Crew on the way"],["work","Crew working"],["report","Report card"]]};
+function gameStep(){
+  const g = G(); if(!g.on) return "";
+  if(g.ring) return "ring"; if(g.taking) return "take";
+  const c = S.calls.find(x => x.prac);
+  if(!c) return g.report ? "report" : "wait";
+  if(!c.units.length) return g.seat === "ct" ? "take" : "send";
+  const a = c.units.find(x => !x.ava); if(!a) return "work";
+  return a.arr ? "work" : "way";
+}
+function gamePanel(){
+  const g = G(), st = shiftStats(), key = gameStep();
+  const free = S.units.filter(u => FREE_ST[ustatus(u)] && !u.call).length;
+  let h = '<div class="game"><div class="gt"><b>Practice shift'+(g.on ? ' <span class="pcl">'+esc(SEATS[g.seat])+'</span>' : "")+'</b>'
+    + (g.on ? '<button class="btn warn" data-g="stop" style="padding:8px 14px">End</button>' : "")+'</div>';
+  if(!g.on){
+    h += '<div class="cmdhelp" style="margin-top:6px">One call at a time, with quiet time between calls. Take the call, send a crew, copy their radio traffic, make the notifications and keep every town covered. Each call gets a report card.</div>'
+      + '<div class="seats">'+Object.keys(SEATS).map(k => '<button class="seat" data-seat="'+k+'"><b>'+esc(SEATS[k])+'</b><small>'+({both:"The whole job, start to finish", disp:"Calls arrive already coded. Radio, notifications, coverage", ct:"Answer and code. A dispatcher sends the crew"}[k])+'</small></button>').join("")+'</div>';
+  } else {
+    const steps = STEPSBY[g.seat], idx = steps.findIndex(x => x[0] === key);
+    h += '<div class="steps" style="grid-template-columns:repeat('+steps.length+',1fr)">' + steps.map(([k, t], i) => '<div class="stp'+(idx > i ? " done" : idx === i ? " now" : "")+'"><i>'+(idx > i ? "✓" : i+1)+'</i><span>'+t+'</span></div>').join("") + '</div>';
+    const c = S.calls.find(x => x.prac), tips = [];
+    if(key === "wait"){ const w = Math.max(0, Math.ceil((g.next - now())/1000)); tips.push(w > 0 ? 'Quiet for now. Next call in about <b data-wait>'+dur(w*1000)+'</b>. <button class="link" data-g="now">Bring it now</button>' : 'Next call any second…'); }
+    if(key === "ring") tips.push('The phone is ringing. Tap <b>Answer</b>.');
+    if(key === "take") tips.push(g.seat === "ct" && c ? 'Call is in the queue. The dispatcher is sending a crew.' : 'Fill in the call, pick the determinant, then <b>Send to queue</b>.');
+    if(key === "send") tips.push('Call <b>'+esc(c.run)+'</b> is waiting. Open it (or swipe it →) and send a crew. The clock is running.');
+    if(key === "way") tips.push('Crew is driving. Watch it on the <b>Map</b>.');
+    if(key === "work") tips.push('Crew is working the call. It closes when they clear.');
+    if(isDispSeat()){
+      if(g.radio.length) tips.unshift('📻 <b>Radio:</b> a crew is calling. Tap <b>COPY</b> at the top.');
+      if(c && c.units.length){ const owe = notifsOwed(c); if(owe.length) tips.push('Notify: <b>'+esc(owe.join(", "))+'</b> (open the call).'); }
+      const un = uncovered(); if(un.length) tips.push('<span style="color:var(--red)">⚠ No free crew near <b>'+esc(un.map(z => TOWNS[z]).join(", "))+'</b>.</span> '+un.map(z => '<button class="link" data-cover="'+z+'">Cover '+esc(TOWNS[z])+'</button>').join(" "));
+    }
+    h += '<div class="gnow">' + tips.join('<div style="height:6px"></div>') + '</div>';
+    h += '<div class="row" style="margin-top:8px;align-items:center"><span class="cmdhelp" style="flex:none">Crew speed</span><div class="seg">'
+      + [1,2,5,10].map(x => '<button data-spd="'+x+'" class="'+(g.speed===x?"on":"")+'">×'+x+'</button>').join("")+'</div>'
+      + (key === "way" || key === "work" ? '<button class="btn" data-g="skip" style="flex:none;padding:8px 12px" title="Jump the crew to its next status">⏩</button>' : "")+'</div>';
+    h += '<div class="stats">'
+      + '<div class="stat">'+ring(0, Math.min(1, st.prac/10), "var(--accent)")+'<div><b>'+st.prac+'</b><small>Calls done</small></div></div>'
+      + '<div class="stat">'+ring(0, st.avgScore/100, "var(--cyan)")+'<div><b>'+(st.prac ? st.avgScore : "—")+'</b><small>Avg score</small></div></div>'
+      + '<div class="stat">'+ring(0, S.units.length ? free/S.units.length : 0, free <= 3 ? "var(--red)" : "var(--teal)")+'<div><b>'+free+'</b><small>Free crews</small></div></div>'
+      + '</div>';
+    if(st.stars) h += '<div class="cmdhelp" style="margin-top:8px;color:#ffc53d">'+"★".repeat(Math.min(st.stars, 30))+' <span style="color:var(--dim)">'+st.stars+' stars this shift</span></div>';
+  }
+  return h + '</div>';
+}
+const PRACTICE_UNITS = [["2101","ATU","72101"],["2102","PTU","72102"],["2100","ATU","72100"],["2116","PTU","72116"],["2108","ATU","72108"],["2103","PTU","72103"],
+  ["2107","ATU","72107"],["2117","PTU","72117"],["2105","ATU","72105"],["2104","PTU","72104"],["2109","ATU","72109"],["2110","PTU","72110"],["2111","ATU","72111"]];
+function startShift(seat){
+  const g = G();
+  S.calls = []; S.units = PRACTICE_UNITS.map(([id, pcl, base]) => { const b = baseBy(base); return {id, pcl, base, st:"BSEH", call:null, pos:{lat:b.lat, lng:b.lng}, drive:null}; });
+  Object.assign(g, {on:true, seat, ring:null, taking:false, report:false, radio:[], next:now() + 6000, started:now(), event:null, speed:g.speed || 5});
+  save(); render(); toast("Shift started. Stand by for your first call."); beep(700, 80);
+}
+function wireGame(v){
+  v.querySelectorAll("[data-seat]").forEach(b => b.onclick = async () => {
+    if((S.calls.length) && !(await confirmBox("Start a practice shift?", "<p>A practice shift starts with a clean board and its own 13 crews, one per base. The "+S.calls.length+" open call(s) here are cleared.</p>", "Start"))) return;
+    startShift(b.dataset.seat);
+  });
+  v.querySelectorAll("[data-g]").forEach(b => b.onclick = async () => {
+    const g = G(), what = b.dataset.g;
+    if(what === "stop"){ if(!(await confirmBox("End the shift?", "<p>Open practice calls stay on the board. Your report cards stay in History.</p>", "End shift", true))) return;
+      Object.assign(g, {on:false, ring:null, taking:false, radio:[]}); $("#ring").classList.remove("on"); paintRadio(); toast("Shift ended"); }
+    else if(what === "skip") skipAhead();
+    else if(what === "now") g.next = now();
+    save(); render();
+  });
+  v.querySelectorAll("[data-spd]").forEach(b => b.onclick = () => { G().speed = +b.dataset.spd; save(); render(); toast("Crew speed ×"+G().speed); });
+  v.querySelectorAll("[data-cover]").forEach(b => b.onclick = () => moveUpSheet(b.dataset.cover));
+}
+function skipAhead(){
+  const c = S.calls.find(x => x.prac); if(!c) return; const g = G();
+  c.units.forEach(a => { if(a.ava) return;
+    const pend = g.radio.find(m => m.call === c.id && m.u === a.u); if(pend){ while(g.radio[0] !== pend) g.radio.push(g.radio.shift()); copyRadio(); return; }
+    a.skip = true; });
+}
+const STREETS = ["Maple","Oak","Birch","Willow","Cedar","Elm","Harbour","Orchard","Vineyard","Canal","Lock","Mill","Ridge","Meadow","Pine","Lakeview","Sunset","Brock","Station","Church","Victoria","Park","Queen","King","Ontario","Garden","Heritage","Beacon"];
+const SUFX = ["St","Ave","Rd","Cres","Dr","Lane","Crt","Blvd"];
+const CITIES_W = ["SC","SC","SC","NF","NF","NF","WE","WE","TH","PC","FE","FE","GR","TL","NO","PH","WL"];
+const WHO = ["My husband","My wife","My neighbour","A customer","My dad","My mom","A man on the sidewalk","A woman at the bus stop","My friend","A coworker","My son","My daughter","A patient","My grandmother"];
+const pick = a => a[Math.floor(Math.random()*a.length)];
+function makeRing(){
+  const base = MPDS_LIST.filter(r => /^\d{2}[A-Z]\d{2}$/.test(r.c) && !/^(3[3-9]|4\d)/.test(r.c));
+  const r = pick(base);
+  const card = CARDS.find(c => c.n === r.c.slice(0,2)) || {subs:[], name:""};
+  const sub = card.subs.length ? pick(card.subs) : card.name;
+  return {addr:(Math.floor(Math.random()*890)+10)+" "+pick(STREETS)+" "+pick(SUFX), city:pick(CITIES_W), key:r.c,
+    phone:"905-555-0"+(100+Math.floor(Math.random()*899)), says:pick(WHO)+". "+sub.charAt(0).toUpperCase()+sub.slice(1)+".",
+    proqa:"Card "+r.c.slice(0,2)+" "+card.name+" · "+r.d, at:now()};
+}
+/* dispatcher-only: the call arrives already coded, from a call taker */
+function queueCall(){
+  const r = makeRing(), m = MPDS.get(r.key.toUpperCase()), a = ANCHOR[r.city];
+  const pl = planFor(m, r.city);
+  const c = {id:uid(), run:nextRun(), addr:r.addr, city:r.city, phone:r.phone, det:m.c, desc:m.d, plan:pl.plan, planCol:pl.col, pri:priOfPlan(pl.plan),
+    lat:a.lat + (Math.random()-.5)*.02, lng:a.lng + (Math.random()-.5)*.03, t0:now() - 75000, t1:now(), units:[], closed:null, prac:true, key:r.key, proqa:r.proqa,
+    cmts:[{t:now(), by:"CT", txt:"Caller: "+r.says}]};
+  ensureNotif(c); S.calls.push(c); save();
+  beep(988, 120); setTimeout(() => beep(1319, 160), 140); buzz([80,60,80]); toast("New P"+c.pri+" call in the queue: "+c.run); render();
+}
+const GAP = {enr:45, ptc:80, dpt:540, toc:780, ava:420};
+function gameTick(){
+  const g = G(); if(!g || !g.on) return;
+  const busy = g.ring || g.taking || g.report || S.calls.some(c => c.prac);
+  if(!busy && now() >= g.next){
+    if(g.seat === "disp") queueCall(); else { g.ring = makeRing(); save(); render(); }
+  }
+  /* something for the dispatcher to do in the quiet time: a truck goes out of service */
+  if(!busy && isDispSeat() && g.event && !g.event.done && now() >= g.event.at){
+    g.event.done = true; const u = pick(S.units.filter(x => x.st === "BSEH" && !x.call) || []);
+    if(u) radioPush({kind:"vs", u:u.id});
+  }
+  S.units.forEach(u => { if(u.st === "VS" && u.backAt && now() >= u.backAt){ u.backAt = 0; if(isDispSeat()) radioPush({kind:"back", u:u.id}); else u.st = "BSEH"; } });
+  const rb = $("#ring");
+  if(g.ring){
+    rb.classList.add("on");
+    $("#ringT").textContent = "☎ 911 transfer · ringing "+dur(now() - g.ring.at);
+    $("#ringS").textContent = TOWNS[g.ring.city] + " · tap Answer";
+    if((now() - g.ring.at) % 3000 < 1000 && !gameTick.rang){ gameTick.rang = 1; beep(880, 160); setTimeout(() => beep(740, 160), 180); buzz([120,80,120]); }
+    if((now() - g.ring.at) % 3000 >= 1000) gameTick.rang = 0;
+  } else rb.classList.remove("on");
+  const w = document.querySelector("[data-wait]"); if(w) w.textContent = dur(Math.max(0, g.next - now()));
+  /* radio: a crew that isn't answered calls again every 20 s */
+  g.radio.forEach(m => { if(now() - m.last > 20000){ m.last = now(); m.tries++; beep(1200, 50); setTimeout(() => beep(900, 70), 70); buzz([60,40,60]); paintRadio(); } });
+  /* call taker only: a dispatcher sends the recommended crew */
+  if(g.seat === "ct") S.calls.forEach(c => { if(c.prac && !c.units.length && now() - c.t1 > 25000){ const best = candidates(c).find(x => x.ok && x.st !== "D1"); if(best){ assignUnit(c, best.u); c.cmts.push({t:now(), by:"DISP", txt:"Dispatcher sent "+best.u.id}); } } });
+  /* crews work the call; in a dispatcher seat they report each step on the radio instead of stamping it */
+  const sp = g.speed;
+  S.calls.slice().forEach(c => c.units.forEach(a => {
+    if(a.ava) return;
+    a.rnd = a.rnd || (0.7 + Math.random()*0.6);
+    if(isDispSeat() && g.radio.some(m => m.call === c.id && m.u === a.u)) return;
+    const k = UNIT_STAGES.find(s => !a[s]); if(!k) return;
+    if(k === "ptc" && a.noPtc){ return; }
+    const last = Math.max(...UNIT_STAGES.filter(s => a[s]).map(s => a[s]));
+    if(k === "dpt" && a.out === undefined){ a.out = Math.random() < .18 ? "TNR" : "CC"; a.noPtc = false; }
+    let due = k === "arr" ? (a.etaMs || 600000) : k === "ard" ? (a.trMs || 600000) : (k === "dpt" && a.out === "TNR" ? 900 : GAP[k]) * a.rnd * 1000 / sp;
+    if(a.skip){ due = 0; a.skip = false; }
+    if(now() - last < due) return;
+    /* the crew sometimes asks for help once they're on scene */
+    if(isDispSeat() && k === "ptc" && !a.asked){ a.asked = true; if(Math.random() < .3){ radioPush({kind:"req", u:a.u, call:c.id, tok:pick(["PD","PD","FD","PS"])}); return; } }
+    if(!isDispSeat()){ if(k === "dpt" && a.out === "TNR") stampSkip(c, a); else stamp(c, a, k, now(), true); return; }
+    if(k === "dpt" && a.out === "TNR"){ radioPush({kind:"tnr", u:a.u, call:c.id}); return; }
+    const hp = nearHosp(c);
+    radioPush({kind:k, u:a.u, call:c.id, hosp:HSHORT(hp), ctas:pick([2,3,3,3,4])});
+  }));
+  /* coverage seconds lost during a practice call */
+  if(isDispSeat()){ const c = S.calls.find(x => x.prac && x.units.length); if(c){ const n = uncovered().length; if(n){ c.uncovSec = (c.uncovSec || 0) + 1; } } }
+  paintRadio();
+}
+function stampSkip(c, a){ delete a.dpt; delete a.ard; delete a.toc;
+  UNIT_STAGES.forEach(s => { if(["dpt","ard","toc"].includes(s)) return; if(!a[s]) a[s] = now(); });
+  a.out = "TNR"; const u = unitById(a.u); if(u){ u.call = null; u.st = "AVA"; u.pos = {lat:c.lat, lng:c.lng}; if(c.prac) sendHome(u); }
+  c.cmts.push({t:now(), by:a.u, txt:"Patient refused transport (TNR)"}); save();
+  if(c.units.every(x => x.ava) && !c.closed) finish(c, {kind:"done", t:now(), disp:"TNR", label:"TNR · Transport not required"}); else refreshAll(); }
+$("#ringNo").onclick = () => { Object.assign(G(), {ring:null, next:now() + 45000}); save(); $("#ring").classList.remove("on"); toast("Caller hung up."); render(); };
+$("#ringGo").onclick = () => {
+  const r = G().ring; if(!r) return; Object.assign(G(), {ring:null, taking:true}); save();
+  $("#ring").classList.remove("on"); closeAll(); show("calls");
+  newCall({addr:r.addr, city:r.city, phone:r.phone, key:r.key, says:r.says, proqa:r.proqa, t0:r.at, ringAt:r.at, answerAt:now(), prac:true});
+};
+$("#radioCopy").onclick = copyRadio;
+
+/* the report card: scored out of 100 for the seat you're in */
+function scoreCall(c){
+  const seat = G().seat || "both", P = [];
+  const add = (sec, t, v, max, pts, tip) => P.push({sec, t, v, max, pts:Math.max(0, Math.min(max, Math.round(pts))), tip});
+  if(seat !== "disp"){
+    const ra = ((c.answerAt || c.t0) - (c.ringAt || c.t0)) / 1000;
+    add("Call taking", "Answered the phone", dur(ra*1000), 10, ra <= 10 ? 10 : 10 - (ra - 10) * 0.4, "Aim for under 10 s");
+    const q = (c.t1 - (c.answerAt || c.t0)) / 1000;
+    add("Call taking", "Call into the queue (T1)", dur(q*1000), 15, q <= 60 ? 15 : 15 - (q - 60) / 8, "Aim for under 1 min");
+    const d = (c.det || "").toUpperCase(), k = (c.key || "").toUpperCase();
+    const cp = d === k ? 20 : d.slice(0,3) === k.slice(0,3) ? 14 : d.slice(0,2) === k.slice(0,2) ? 8 : 0;
+    add("Call taking", "Determinant", (c.det || "none")+(cp === 20 ? " ✓" : " (answer: "+c.key+")"), 20, cp, cp === 20 ? "Exact" : cp ? "Right card" : "Check the ProQA answers");
+  }
+  if(seat !== "ct"){
+    const s = c.firstNtf ? (c.firstNtf - c.t1) / 1000 : 9999, tgt = ASSIGN_SECS[c.pri] || 900;
+    add("Dispatch", "First crew sent (T2)", c.firstNtf ? dur(s*1000) : "never", 20, s <= tgt ? 20 : 20 * (1 - (s - tgt) / (tgt * 2)), "P"+c.pri+" target "+dur(tgt*1000));
+    const cr = !c.firstUnit ? 0 : c.firstUnit === c.bestUnit ? 10 : (c.pickedEta - c.bestEta) <= 2 ? 6 : 0;
+    add("Dispatch", "Right crew", c.firstUnit ? c.firstUnit+(c.firstUnit === c.bestUnit ? " ✓ closest" : " (closest: "+(c.bestUnit || "—")+")") : "—", 10, cr, cr === 10 ? "Best choice" : "Try Recommend");
+    const rw = c.radioWaits || [], avg = rw.length ? rw.reduce((x, y) => x + y.w, 0) / rw.length / 1000 : 0, rep = rw.filter(x => x.tries > 1).length;
+    add("Dispatch", "Radio", rw.length ? "avg "+dur(avg*1000)+" to copy"+(rep ? ", "+rep+" repeat"+(rep>1?"s":"") : "") : "no traffic", 15, !rw.length ? 15 : (avg <= 8 ? 15 : 15 - (avg - 8) / 3) - rep * 2, "Copy within 8 s");
+    const n = ensureNotif(c), need = Object.entries(n).filter(([t, x]) => x.need);
+    const good = need.filter(([t, x]) => x.at && x.at - (x.from || c.t1) <= 120000).length;
+    add("Dispatch", "Notifications", need.length ? good+" of "+need.length+" on time" : "none needed", 10, need.length ? 10 * good / need.length : 10, need.length ? need.map(([t]) => NOTIF[t]).join(", ")+", within 2 min" : "Nothing to notify");
+    const un = c.uncovSec || 0;
+    add("Dispatch", "Coverage", un ? dur(un*1000)+" with a town uncovered" : "never uncovered", 10, un <= 60 ? 10 : 10 - (un - 60) / 30, "Move a crew up within 1 min");
+  }
+  const max = P.reduce((a, p) => a + p.max, 0), got = P.reduce((a, p) => a + p.pts, 0);
+  const total = Math.round(got / max * 100);
+  return {seat, parts:P, total, stars:total >= 85 ? 3 : total >= 65 ? 2 : total >= 40 ? 1 : 0};
+}
+function reportCard(c){
+  const sc = c.score, g = G(); g.report = true; save(); render();
+  let next = false;
+  const secs = [...new Set(sc.parts.map(p => p.sec))];
+  const el = openSheet(sheetHead("Report card · "+esc(c.run)) + '<div class="sb">'
+    + '<div class="rc-top"><div class="rc-stars">'+[0,1,2].map(i => '<span class="'+(i < sc.stars ? "on" : "")+'" style="animation-delay:'+(.15 + i*.18)+'s">★</span>').join("")+'</div>'
+    + '<div class="rc-score"><b>'+sc.total+'</b><small>/ 100</small></div><div class="cmdhelp">'+esc("P"+c.pri+" · "+c.addr+" · "+(TOWNS[c.city]||""))+'</div></div>'
+    + secs.map(sec => '<div class="grp">'+esc(sec)+'</div>' + sc.parts.filter(p => p.sec === sec).map(p => '<div class="rc-row"><div class="t"><b>'+esc(p.t)+'</b><small>'+esc(p.v)+' · '+esc(p.tip)+'</small></div><div class="rc-bar"><i style="width:'+(p.pts/p.max*100)+'%"></i></div><span class="mono">'+p.pts+'/'+p.max+'</span></div>').join("")).join("")
+    + '<div class="infobox">'+esc(c.proqa || "")+'</div>'
+    + '</div><div class="sf"><button class="btn grow" data-r="stop">End shift</button><button class="btn pri grow" data-r="next">Ready</button></div>',
+    {full:true, onClose:() => { g.report = false; if(g.on){ g.next = now() + (60 + Math.random()*90) * 1000;
+      g.event = isDispSeat() && Math.random() < .45 ? {at:now() + 20000 + Math.random()*30000, done:false} : null; } save(); render(); }});
+  el.querySelector("[data-r=next]").onclick = () => { next = true; closeSheet(); toast("Stand by. The next call comes in a minute or two."); };
+  el.querySelector("[data-r=stop]").onclick = () => { next = true; Object.assign(g, {on:false, ring:null, taking:false, radio:[]}); closeSheet(); paintRadio(); toast("Shift ended. Nice work."); };
+}
+
+/* ---------- NEW CALL ---------- */
+$("#fab").onclick = () => newCall();
+function newCall(prefill){
+  const c = {id:uid(), run:"", addr:"", city:"", phone:"", det:"", desc:"", plan:"", planCol:"", pri:"", t0:now(), t1:null, units:[], cmts:[], closed:null};
+  Object.assign(c, prefill || {});
+  const el = openSheet(sheetHead("New call <span class='mono' style='color:var(--dim);font-size:13px'>T0 "+hms(c.t0)+"</span>")
+    + '<div class="sb">'
+    + (c.says ? '<div class="callerSays"><b>CALLER SAYS</b>“'+esc(c.says)+'”<button class="pq" id="ncPq">Show the ProQA answers</button><div id="ncPqT" hidden>'+esc(c.proqa||"")+'</div></div>' : "")
+    + '<label class="f">Address</label><input id="ncAddr" autocomplete="off" placeholder="e.g. 100 Sample St  or  Main & Queen" value="'+esc(c.addr)+'">'
+    + '<label class="f">Municipality</label><div class="towns" id="ncTowns">'
+    + Object.keys(TOWNS).map(k => '<button data-t="'+k+'" title="'+esc(TOWNS[k])+'">'+(k==="OUTSIDE"?"OUT":k)+'</button>').join("") + '</div>'
+    + '<div id="ncDup"></div>'
+    + '<label class="f">Determinant (MPDS)</label><button class="detbox" id="ncDet"><div class="t"><b>Tap to pick</b><span>Search by card number, code or word</span></div><span>›</span></button>'
+    + '<div id="ncPlan"></div>'
+    + '<div class="row"><div><label class="f">Caller phone</label><input id="ncPh" type="tel" inputmode="tel" placeholder="905-555-0100"></div>'
+    + '<div><label class="f">Priority</label><select id="ncPri"><option value="">from plan</option>'+D.PRI_ALL.map(p => '<option>'+p+'</option>').join("")+'</select></div></div>'
+    + '<label class="f">Comments</label><textarea id="ncCmt" rows="2" placeholder="Anything the crew should know"></textarea>'
+    + '</div><div class="sf"><button class="btn grow" data-x="close">Discard</button><button class="btn pri grow" id="ncGo">Send to queue (T1)</button></div>',
+    {full:true, onClose:() => { if(c.prac && !sent){ Object.assign(S.game, {taking:false, next:now() + 10000}); save(); render(); toast("Call discarded"); } }});
+  let sent = false;
+  const pq = el.querySelector("#ncPq"); if(pq) pq.onclick = () => { el.querySelector("#ncPqT").hidden = false; pq.remove(); };
+  const q = s => el.querySelector(s);
+  const paintPlan = () => {
+    if(c.det){
+      const r = MPDS.get(c.det.toUpperCase()); if(r){ const pl = planFor(r, c.city); c.plan = pl.plan; c.planCol = pl.col; }
+      c.pri = q("#ncPri").value || priOfPlan(c.plan);
+      const sfx = sfxMeaning(c.det);
+      q("#ncDet").innerHTML = '<span class="prio '+priCls(c.pri)+'">'+esc(c.pri)+'</span><div class="t"><b class="mono">'+esc(c.det)+'</b><span>'+esc(c.desc)+(sfx?' · <i class="sfx">'+esc(sfx)+'</i>':"")+'</span></div><span>›</span>';
+      q("#ncPlan").innerHTML = planHtml(c);
+    }
+  };
+  q("#ncTowns").querySelectorAll("button").forEach(b => b.onclick = () => {
+    c.city = b.dataset.t; q("#ncTowns").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); paintPlan(); dupCheck();
+  });
+  q("#ncDet").onclick = () => pickDeterminant(r => { c.det = r.c; c.desc = r.d; q("#ncPri").value = ""; paintPlan(); });
+  q("#ncPri").onchange = paintPlan;
+  const dupCheck = () => {
+    const a = norm(q("#ncAddr").value); const box = q("#ncDup"); box.innerHTML = "";
+    if(a.length < 4) return;
+    const hit = S.calls.find(o => norm(o.addr) === a || (norm(o.addr).length > 5 && (norm(o.addr).includes(a) || a.includes(norm(o.addr)))));
+    if(hit){
+      box.innerHTML = '<div class="warnbox"><b>Possible duplicate.</b> '+esc(hit.run)+' is open at '+esc(hit.addr)+' ('+esc(hit.city)+', P'+esc(hit.pri)+').'
+        + '<div class="row" style="margin-top:8px"><button class="btn" id="dupApp">Add to that call</button><button class="btn" id="dupNew">It\'s a new call</button></div></div>';
+      box.querySelector("#dupApp").onclick = () => {
+        hit.cmts.push({t:now(), by:S.oasis||"SSC", txt:"Duplicate caller"+(q("#ncPh").value?" "+q("#ncPh").value:"")+": "+(q("#ncCmt").value||"no new info")});
+        save(); closeSheet(); toast("Added to "+hit.run); render(); openCall(hit.id);
+      };
+      box.querySelector("#dupNew").onclick = () => { box.innerHTML = ""; };
+    }
+  };
+  q("#ncAddr").addEventListener("input", dupCheck);
+  if(c.phone) q("#ncPh").value = c.phone;
+  if(c.city){ const tb = q('#ncTowns [data-t="'+c.city+'"]'); if(tb) tb.classList.add("on"); }
+  q("#ncGo").onclick = () => {
+    c.addr = q("#ncAddr").value.trim(); c.phone = q("#ncPh").value.trim();
+    if(!c.addr){ toast("Add an address first"); q("#ncAddr").focus(); return; }
+    if(!c.city){ toast("Pick the municipality"); return; }
+    if(!c.det && !q("#ncPri").value){ toast("Pick a determinant or a priority"); return; }
+    c.pri = q("#ncPri").value || priOfPlan(c.plan) || "3";
+    const a = ANCHOR[c.city] || ANCHOR.SC; c.lat = a.lat + (Math.random()-.5)*.02; c.lng = a.lng + (Math.random()-.5)*.03;
+    c.t1 = now(); c.run = nextRun();
+    if(q("#ncCmt").value.trim()) c.cmts.push({t:now(), by:S.oasis||"SSC", txt:q("#ncCmt").value.trim()});
+    sent = true; if(c.prac) S.game.taking = false;
+    S.calls.push(c); save(); closeSheet(); buzz(30); toast(c.run+" is in the queue"); show("calls"); openCall(c.id);
+  };
+  if(!c.addr) setTimeout(() => q("#ncAddr").focus(), 300);
+}
+const norm = s => String(s||"").toUpperCase().replace(/\b(ST|STREET|RD|ROAD|AVE|AVENUE|CRES|DR|LANE|LN|BLVD|BV)\b/g, "").replace(/[^A-Z0-9&]/g, "");
+function planHtml(c){
+  if(!c.plan) return "";
+  return '<div class="plan"><b class="mono">'+esc(c.plan)+'</b><table>'+decodePlan(c.plan).map(([k, v]) => '<tr><td>'+k+'</td><td>'+esc(v)+'</td></tr>').join("")+'</table>'
+    + '<div class="ver">'+esc(D.MPDS_VER)+' · '+esc(D.PLAN_COL[c.planCol] || "")+' (by town)</div></div>';
+}
+
+/* the determinant picker: by number one level at a time, by word, or scoped ("23 unk") */
+function pickDeterminant(cb){
+  const el = openSheet(sheetHead("Pick a determinant") + '<div class="sb" style="padding-top:10px"><input id="dq" autocomplete="off" placeholder="Card #, code, word, or 23 unk"><div id="dres"></div></div>', {full:true});
+  const inp = el.querySelector("#dq"), res = el.querySelector("#dres");
+  const rowHtml = r => { const p = priOfPlan(r.t1), s = sfxMeaning(r.c);
+    return '<button class="li" data-c="'+esc(r.c)+'"><span class="code mono">'+esc(r.c)+'</span><div class="t">'+esc(r.d)+(s?' <i class="sfx">· '+esc(s)+'</i>':"")+'<small class="mono">'+esc(r.t1)+'</small></div><span class="prio '+priCls(p)+'">'+esc(p)+'</span></button>'; };
+  const paint = () => {
+    const raw = inp.value.trim(), q = raw.toUpperCase(); let h = "";
+    if(!q){
+      h = CARDS.map(c => '<button class="li" data-card="'+c.n+'"><span class="code mono">'+c.n+'</span><div class="t">'+esc(c.name)+'</div><span>›</span></button>').join("");
+    } else if(/^\d{1,2}$/.test(q)){
+      const n = q.padStart(2, "0"); const rows = MPDS_LIST.filter(r => r.c.startsWith(n));
+      h = '<div class="grp">'+n+' · '+esc(cardName(n))+'</div>';
+      let lvl = "";
+      rows.forEach(r => { if(r.c[2] !== lvl){ lvl = r.c[2]; h += '<div class="grp">Level '+esc(lvl)+'</div>'; } h += rowHtml(r); });
+    } else if(/^\d{2}[A-Z]/i.test(q) && !q.includes(" ")){
+      const ex = MPDS.get(q); const rows = MPDS_LIST.filter(r => r.c.toUpperCase().startsWith(q));
+      h = rows.length ? rows.map(rowHtml).join("") : '<div class="empty">No determinant '+esc(raw)+'. Codes are never guessed.</div>';
+      if(ex) h = '<div class="grp">Exact match</div>' + rowHtml(ex) + (rows.length > 1 ? '<div class="grp">Also under '+esc(q)+'</div>' + rows.filter(r => r !== ex).map(rowHtml).join("") : "");
+    } else {
+      const sp = q.indexOf(" "), scope = sp > 0 ? q.slice(0, sp) : "", rest = sp > 0 ? q.slice(sp+1).trim() : q;
+      const isScope = scope && /^\d{1,2}([A-Z](\d{1,2}[A-Z]*)?)?$/.test(scope);
+      const pre = isScope ? (scope.length === 1 ? "0"+scope : scope) : "";
+      const words = (isScope ? rest : q).toLowerCase().split(/\s+/).filter(Boolean);
+      const rows = MPDS_LIST.filter(r => (!pre || r.c.toUpperCase().startsWith(pre)) &&
+        words.every(w => (r.d + " " + cardName(r.c.slice(0,2)) + " " + sfxMeaning(r.c)).toLowerCase().includes(w)));
+      const cards = isScope ? [] : CARDS.filter(c => words.every(w => (c.name+" "+c.subs.join(" ")).toLowerCase().includes(w)));
+      if(cards.length) h += '<div class="grp">Cards</div>' + cards.map(c => '<button class="li" data-card="'+c.n+'"><span class="code mono">'+c.n+'</span><div class="t">'+esc(c.name)+'</div><span>›</span></button>').join("");
+      if(rows.length) h += '<div class="grp">Determinants'+(pre?" under "+esc(pre):"")+'</div>' + rows.slice(0, 120).map(rowHtml).join("");
+      if(!h) h = '<div class="empty">Nothing matches.</div>';
+    }
+    res.innerHTML = h;
+    res.querySelectorAll("[data-card]").forEach(b => b.onclick = () => { inp.value = b.dataset.card; paint(); el.querySelector(".sb").scrollTop = 0; });
+    res.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const r = MPDS.get(b.dataset.c.toUpperCase()); closeSheet(); cb(r); });
+  };
+  inp.addEventListener("input", paint); paint();
+}
+
+/* ---------- CALL DETAIL ---------- */
+let openCallId = null;
+function openCall(id){
+  openCallId = id;
+  const el = openSheet('<div id="cdWrap"></div>', {full:true, onClose:() => { openCallId = null; }, refresh:() => paintCall(el)});
+  paintCall(el);
+}
+function paintCall(el){
+  const c = callById(openCallId); if(!c){ return; }
+  const live = !c.closed;
+  let h = sheetHead('<span class="mono">'+esc(c.run)+'</span> '+(c.closed?'<span class="pcl">CLOSED</span>':""), '<button class="iconbtn" id="cdMap" aria-label="Show on map">🗺</button>');
+  h += '<div class="sb">';
+  h += '<div class="cd-head">'+priChip(c.pri)+'<div style="flex:1;min-width:0"><div class="addr">'+esc(c.addr)+'</div><div class="meta">'+esc(TOWNS[c.city]||c.city)+(c.phone?' · ☎ '+esc(c.phone):"")+'</div></div></div>';
+  h += '<div class="row" style="margin-top:10px"><div class="tbtn set"><small>T0 CALL RCVD</small><span class="mono">'+hms(c.t0)+'</span></div><div class="tbtn set"><small>T1 TO QUEUE</small><span class="mono">'+hms(c.t1)+'</span></div>'
+    + '<div class="tbtn"><small>'+(c.closed?"CLOSED":"AGE")+'</small><span class="mono" data-age="'+c.id+'">'+(c.closed?hms(c.closed.t):dur(now()-c.t1))+'</span></div></div>';
+  h += '<label class="f">Determinant</label><button class="detbox" id="cdDet" '+(live?"":"disabled")+'><div class="t"><b class="mono">'+esc(c.det||"—")+'</b><span>'+esc(c.desc||"No determinant")+(sfxMeaning(c.det)?' · <i class="sfx">'+esc(sfxMeaning(c.det))+'</i>':"")+'</span></div>'+(live?"<span>›</span>":"")+'</button>';
+  h += planHtml(c);
+  if(c.closed) h += '<div class="infobox"><b>'+esc(c.closed.kind === "cancel" ? "Cancelled" : "Completed")+':</b> '+esc(c.closed.label)+'</div>';
+  h += '<label class="f">Units</label>';
+  if(!c.units.length) h += '<div class="warnbox"><b>No unit assigned.</b> Tap “Assign a unit”.</div>';
+  c.units.forEach((a, i) => {
+    const u = unitById(a.u) || {id:a.u};
+    const next = UNIT_STAGES.find(k => !a[k] && k !== "ptc");
+    const ast = (STATUS_ORDER.find(([k]) => a[k]) || [0, "NTF"])[1];
+    h += '<div class="utile'+(a.ava?" done":"")+'"><div class="top"><b>'+esc(a.u)+'</b><span class="pcl">'+esc(u.pcl||"")+'</span><span class="ustat s-'+ast+'"><i></i>'+ast+'</span>'
+      + '<span style="flex:1"></span>'+(live && !a.ava ? '<button class="btn" style="padding:7px 10px;font-size:12px" data-cxu="'+i+'">Cancel unit</button>' : "")+'</div>'
+      + '<div class="strip">' + UNIT_STAGES.map(k => {
+          const t = TBY[k]; const isNext = live && k === next; const off = !live || (!a[k] && !isNext && k !== "ptc");
+          return '<button class="tbtn'+(a[k]?" set":"")+(isNext?" next":"")+(off&&!a[k]?" off":"")+'" data-st="'+i+':'+k+'"><small>'+esc(t.abbr)+'</small><span class="mono">'+(a[k]?hm(a[k]):(isNext?"TAP":"—"))+'</span></button>';
+        }).join("") + '</div>'
+      + (a.cxl ? '<div class="infobox">Unit cancelled: '+esc(a.cxl)+'</div>' : "")
+      + '</div>';
+  });
+  if(live) h += '<div class="row" style="margin-top:10px"><button class="btn pri" id="cdAsg">Assign a unit</button><button class="btn" id="cdRec">Recommend</button></div>';
+  h += '<label class="f">Notifications</label>' + notifHtml(c);
+  h += '<label class="f">Comments</label>' + (c.cmts.length ? c.cmts.map(m => '<div class="cmt"><span class="when mono">'+hm(m.t)+'</span><b>'+esc(m.by||"")+'</b> '+esc(m.txt)+'</div>').join("") : '<div class="cmt" style="color:var(--dim)">None yet.</div>');
+  if(live) h += '<div class="row" style="margin-top:8px"><input id="cdCmt" placeholder="Add a comment"><button class="btn" id="cdCmtGo" style="flex:none">Add</button></div>';
+  h += '<label class="f">Backload sheet (where each time goes in OIE)</label>' + as5dHtml(c);
+  h += '</div>';
+  if(live) h += '<div class="sf"><button class="btn warn grow" id="cdCxl">Cancel call</button><button class="btn pri grow" id="cdDone">Close call</button></div>';
+  else h += '<div class="sf"><button class="btn grow" id="cdReopen">Reopen</button><button class="btn pri grow" data-x="close">Done</button></div>';
+  const wrap = el.querySelector("#cdWrap"); const sc = wrap.querySelector(".sb"); const keep = sc ? sc.scrollTop : 0;
+  wrap.innerHTML = h; wrap.style.display = "contents";
+  const nsc = wrap.querySelector(".sb"); if(nsc) nsc.scrollTop = keep;
+  const q = s => wrap.querySelector(s);
+  q("#cdMap").onclick = () => { closeAll(); show("map"); mapFocus(c.lat, c.lng, 4); mapSel = {type:"call", id:c.id}; drawMap(); };
+  if(!live){ q("#cdReopen").onclick = () => reopen(c); return; }
+  q("#cdDet").onclick = () => pickDeterminant(r => { c.det = r.c; c.desc = r.d; const pl = planFor(r, c.city); c.plan = pl.plan; c.planCol = pl.col; c.pri = priOfPlan(pl.plan);
+    c.cmts.push({t:now(), by:S.oasis||"SSC", txt:"Determinant changed to "+r.c+" (P"+c.pri+")"}); save(); refreshAll(); });
+  q("#cdAsg").onclick = () => assignSheet(c, false);
+  q("#cdRec").onclick = () => assignSheet(c, true);
+  q("#cdCmtGo").onclick = () => { const v = q("#cdCmt").value.trim(); if(!v) return; c.cmts.push({t:now(), by:S.oasis||"SSC", txt:v}); save(); refreshAll(); };
+  q("#cdCxl").onclick = () => cancelCall(c);
+  q("#cdDone").onclick = () => closeCall(c);
+  wrap.querySelectorAll("[data-nt]").forEach(b => b.onclick = () => toggleNotif(c, b.dataset.nt));
+  wrap.querySelectorAll("[data-st]").forEach(b => {
+    let timer = null, long = false;
+    const [i, k] = b.dataset.st.split(":"); const a = c.units[+i];
+    b.addEventListener("pointerdown", () => { long = false; timer = setTimeout(() => { long = true; buzz(20); editTime(c, a, k); }, 550); });
+    ["pointerup","pointerleave","pointercancel"].forEach(ev => b.addEventListener(ev, () => clearTimeout(timer)));
+    b.addEventListener("click", () => { if(long) return; if(a[k]) { editTime(c, a, k); return; } stamp(c, a, k); });
+  });
+  wrap.querySelectorAll("[data-cxu]").forEach(b => b.onclick = () => cancelUnit(c, c.units[+b.dataset.cxu]));
+}
+function as5dHtml(c){
+  let h = '<table class="as5d"><tr><th>Time</th><th>Value</th><th>Goes in</th></tr>';
+  const row = (t, v) => '<tr class="'+(t.warn?"warn ":"")+(t.key?"key":"")+'"><td>'+esc(t.code !== "—" ? t.code+" " : "")+esc(t.abbr)+'</td><td class="mono">'+hms(v)+'</td><td>'+esc(t.oie)+'</td></tr>';
+  h += row(TBY.t0, c.t0) + row(TBY.t1, c.t1);
+  const first = c.units.find(a => a.ntf);
+  c.units.forEach(a => { h += '<tr><td colspan="3" style="font-weight:800;padding-top:10px">Unit '+esc(a.u)+(a === first ? " · first assigned":"")+'</td></tr>'; UNIT_STAGES.concat(["patch"]).forEach(k => { if(a[k]) h += row(TBY[k], a[k]); }); });
+  if(c.closed && c.closed.kind === "cancel") h += row(TBY.t13, c.closed.t);
+  return h + '</table><div class="infobox">TOC is <b>not</b> Time Call Closed. AVA (T7) is.</div>';
+}
+function refreshAll(){ render(); stack.forEach(s => s.refresh && s.refresh()); }
+
+function stamp(c, a, k, t, auto){
+  t = t || now();
+  const idx = UNIT_STAGES.indexOf(k);
+  if(k === "ptc" && !a.arr){ toast("PTC needs ARR first"); return; }
+  /* earlier stages left blank get filled with the same time, as CAD would when a crew skips a status */
+  if(k !== "ptc") UNIT_STAGES.slice(0, idx).forEach(s => { if(s !== "ptc" && !a[s]) a[s] = t; });
+  a[k] = t; buzz(15);
+  if(G().radio) G().radio = G().radio.filter(m => !(m.u === a.u && m.call === c.id && UNIT_STAGES.indexOf(m.kind) >= 0 && UNIT_STAGES.indexOf(m.kind) <= idx));
+  const u = unitById(a.u);
+  if(k === "ava"){ if(u){ u.call = null; u.st = "AVA"; u.pos = a.dest && a.dpt ? {lat:a.dest.lat, lng:a.dest.lng} : {lat:c.lat, lng:c.lng}; if(c.prac) sendHome(u); } if(!auto) toast(a.u+" available"); }
+  else if(!auto) toast(a.u+" "+TBY[k].abbr+" "+hm(t));
+  if(k === "dpt"){ const hp = nearHosp(c); a.dest = {n:hp.n, lat:hp.lat, lng:hp.lng}; a.rnd = a.rnd || 1;
+    a.trMs = Math.max(20000, km(c, hp) * 1.3 / 70 * 3600000 / gameSpeed()); }
+  if(k === "enr" && !a.from){ const u2 = unitById(a.u); if(u2){ const f = u2.pos || baseBy(u2.base); if(f) a.from = {lat:f.lat, lng:f.lng}; } }
+  save(); refreshAll();
+  if(k === "ava" && c.units.every(x => x.ava) && !c.closed){
+    if(auto) finish(c, {kind:"done", t:now(), disp:a.out || "CC", label:(a.out === "TNR" ? "TNR · Transport not required" : "CC · Patient transported")});
+    else setTimeout(() => closeCall(c), 300);
+  }
+}
+function editTime(c, a, k){
+  const d = new Date(a[k] || now());
+  const el = openSheet(sheetHead("Set "+esc(TBY[k].abbr)+" for "+esc(a.u)) + '<div class="sb"><label class="f">'+esc(TBY[k].what)+' · '+esc(TBY[k].oie)+'</label>'
+    + '<input id="etT" type="time" step="1" value="'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+'"></div>'
+    + '<div class="sf">'+(a[k]?'<button class="btn grow" id="etClr">Clear</button>':"")+'<button class="btn pri grow" id="etOk">Save</button></div>');
+  el.querySelector("#etOk").onclick = () => {
+    const [H, M, Sx] = el.querySelector("#etT").value.split(":").map(Number); const nd = new Date(a[k] || now()); nd.setHours(H, M, Sx||0, 0);
+    if(nd.getTime() > now() + 60000) nd.setDate(nd.getDate() - 1);
+    closeSheet(); if(a[k]){ a[k] = nd.getTime(); save(); refreshAll(); } else stamp(c, a, k, nd.getTime());
+  };
+  const clr = el.querySelector("#etClr"); if(clr) clr.onclick = () => {
+    const idx = UNIT_STAGES.indexOf(k); UNIT_STAGES.slice(idx).forEach(s => { if(s === "ava" && a.ava){ const u = unitById(a.u); if(u){ u.call = c.id; } } delete a[s]; });
+    closeSheet(); save(); refreshAll();
+  };
+}
+function assignSheet(c, recommend){
+  const list = candidates(c);
+  const best = list.find(x => x.ok && x.st !== "D1");
+  let h = sheetHead((recommend ? "Recommended for " : "Assign to ")+esc(c.run)) + '<div class="sb">';
+  if(recommend){
+    h += best ? '<div class="infobox" style="color:var(--ink)"><b>Closest eligible transport: '+esc(best.u.id)+'</b> · '+esc(best.st)+' · about '+Math.round(best.eta)+' min.<br><span style="color:var(--dim)">Plan: '+esc(c.plan||"—")+'</span></div>'
+      + '<button class="btn pri" style="width:100%;margin-top:10px" data-u="'+esc(best.u.id)+'">Send '+esc(best.u.id)+'</button>'
+      : '<div class="warnbox">No eligible transport unit. Check STR / meal break / start-of-shift crews below.</div>';
+    h += '<div class="cmdhelp" style="margin-top:8px">Rough times: straight line ×1.3 at 70 km/h, plus chute time for crews at base (90 s for P1/P2, 3 min for P3–5).</div>';
+  }
+  h += '<div class="grp">All units, closest first</div>';
+  list.forEach(x => {
+    h += '<button class="li" data-u="'+esc(x.u.id)+'" '+(x.ok?"":'style="opacity:.5"')+'><span class="code">'+esc(x.u.id)+'</span><div class="t"><span class="ustat s-'+esc(x.st)+'"><i></i>'+esc(x.st)+'</span> <span class="pcl">'+esc(x.u.pcl)+'</span>'
+      + '<small>'+(x.why ? esc(x.why) : esc(D.STATUS_WHAT[x.st] || ""))+'</small></div><span class="mono">'+Math.round(x.eta)+' min</span></button>';
+  });
+  h += '</div>';
+  const el = openSheet(h, {full:true});
+  el.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => {
+    const x = list.find(y => y.u.id === b.dataset.u);
+    if(!x.ok && !(await confirmBox("Send "+x.u.id+" anyway?", '<p>'+esc(x.u.id)+' is <b>'+esc(x.st)+'</b>: '+esc(x.why||"")+'.</p>', "Send anyway", true))) return;
+    if(x.u.call && x.u.call !== c.id){
+      const other = S.calls.find(o => o.id === x.u.call);
+      if(!(await confirmBox("Divert "+x.u.id+"?", '<p>'+esc(x.u.id)+' is on '+esc(other ? other.run : "another call")+'. Divert it to '+esc(c.run)+'? It will be cancelled off the other call as RA (Reassigned).</p>', "Divert", true))) return;
+      if(other){ const oa = other.units.find(a => a.u === x.u.id && !a.ava); if(oa){ oa.ava = now(); oa.cxl = "RA · Reassigned to "+c.run; } other.cmts.push({t:now(), by:"SYS", txt:x.u.id+" diverted to "+c.run}); }
+    }
+    assignUnit(c, x.u); closeSheet();
+  });
+}
+function assignUnit(c, u){
+  const from = upos(u), mins = eta(u, c);
+  if(!c.firstUnit){ const best = candidates(c).find(x => x.ok && x.st !== "D1"); c.firstUnit = u.id; c.pickedEta = mins; if(best){ c.bestUnit = best.u.id; c.bestEta = best.eta; } }
+  u.drive = null;
+  const a = {u:u.id, ntf:now(), from:{lat:from.lat, lng:from.lng}, etaMs:Math.max(20000, (mins - (AT_BASE[ustatus(u)] ? (hiPri(c.pri) ? 1.5 : 3) : 0)) * 60000 / gameSpeed())}; c.units.push(a); u.call = c.id; u.st = "";
+  if(c.units.length === 1) c.firstNtf = a.ntf;
+  c.cmts.push({t:now(), by:S.oasis||"SSC", txt:u.id+" notified"}); buzz([20,40,20]); beep(880, 120);
+  save(); refreshAll(); toast(u.id+" notified on "+c.run);
+}
+async function cancelUnit(c, a){
+  const pick = await reasonPicker("Cancel "+a.u+" off "+c.run, ["CX","RA"]);
+  if(!pick) return;
+  a.ava = now(); a.cxl = pick.label; const u = unitById(a.u); if(u){ u.call = null; u.st = "AVA"; }
+  c.cmts.push({t:now(), by:S.oasis||"SSC", txt:a.u+" cancelled: "+pick.label}); save(); refreshAll();
+}
+function reasonPicker(title, buckets){
+  return new Promise(res => {
+    let bucket = buckets[0], done = false;
+    const el = openSheet(sheetHead(esc(title)) + '<div class="sb"><label class="f">Call disposition</label><div class="seg" id="rpB">'
+      + buckets.map(b => '<button data-b="'+b+'">'+esc(D.CLOSE_MATRIX[b])+'</button>').join("") + '</div><label class="f">Reason</label><div id="rpL"></div></div>', {full:true, onClose:() => { if(!done) res(null); }});
+    const paint = () => {
+      el.querySelectorAll("#rpB button").forEach(b => b.classList.toggle("on", b.dataset.b === bucket));
+      el.querySelector("#rpL").innerHTML = D.CLOSE_CODES.filter(x => x.b[bucket]).map(x => '<button class="li" data-v="'+esc(x.v)+'"><span class="code mono">'+esc(x.v)+'</span><div class="t">'+esc(x.t)+'</div></button>').join("");
+      el.querySelectorAll("#rpL [data-v]").forEach(b => b.onclick = () => { const x = D.CLOSE_CODES.find(y => y.v === b.dataset.v); done = true; closeSheet();
+        res({bucket, code:x.v, label:bucket+" "+D.CLOSE_MATRIX[bucket]+" · "+x.v+" "+x.t}); });
+    };
+    el.querySelectorAll("#rpB button").forEach(b => b.onclick = () => { bucket = b.dataset.b; paint(); });
+    paint();
+  });
+}
+async function cancelCall(c){
+  const pick = await reasonPicker("Cancel call "+c.run, D.CXL_DISP_ORDER);
+  if(!pick) return;
+  finish(c, {kind:"cancel", t:now(), disp:pick.bucket, code:pick.code, label:pick.label});
+}
+async function closeCall(c){
+  const open = c.units.filter(a => !a.ava);
+  const el = openSheet(sheetHead("Close "+esc(c.run)) + '<div class="sb">'
+    + (open.length ? '<div class="warnbox">'+open.map(a => esc(a.u)).join(", ")+' not yet available. Closing stamps AVA now.</div>' : "")
+    + '<label class="f">Outcome</label>' + D.OUTCOMES.map(o => '<button class="li" data-o="'+o.v+'"><span class="code mono">'+o.v+'</span><div class="t">'+esc(o.t)+'<small>'+o.m.replace(/<\/?b>/g, "")+'</small></div></button>').join("")
+    + '</div>', {full:true});
+  el.querySelectorAll("[data-o]").forEach(b => b.onclick = () => {
+    const o = D.OUTCOMES.find(x => x.v === b.dataset.o); closeSheet();
+    finish(c, {kind:D.CANCELLED ? (["CCX","BD"].includes(o.v) ? "cancel" : "done") : "done", t:now(), disp:o.v, label:o.v+" · "+o.t});
+  });
+}
+function finish(c, how){
+  c.units.forEach(a => { if(!a.ava){ a.ava = how.t; const u = unitById(a.u); if(u){ u.call = null; u.st = "AVA"; u.pos = {lat:c.lat, lng:c.lng}; if(c.prac) sendHome(u); } } });
+  c.closed = how; S.calls = S.calls.filter(x => x !== c); S.hist.unshift(c); if(S.hist.length > 500) S.hist.length = 500;
+  if(openCallId === c.id) closeAll();
+  if(G().radio) G().radio = G().radio.filter(m => m.call !== c.id); paintRadio();
+  if(c.prac){ c.score = scoreCall(c); G().report = true; G().next = now() + 3600000; }
+  save(); buzz([30,60,30]); refreshAll(); party(c);
+  if(c.prac) setTimeout(() => reportCard(c), 1300);
+}
+function party(c){
+  const box = $("#party"); const asg = c.firstNtf ? dur(c.firstNtf - c.t1) : "—";
+  let extra = "Time to first unit " + asg;
+  if(c.key) extra += c.det && c.det.toUpperCase() === c.key.toUpperCase() ? " · code ✓ "+c.key : c.det && c.det.slice(0,2) === c.key.slice(0,2) ? " · right card ("+c.key+")" : " · caller key "+c.key;
+  box.innerHTML = '<div class="stampbox">'+(c.closed.kind === "cancel" ? "CANCELLED" : "CLOSED")+'<small>'+esc(c.run)+' · '+esc(extra)+'</small></div>';
+  const cols = ["#41FA45","#FF854A","#7030A0","#00FFFF","#FFFF00","#FF69B4"];
+  for(let i = 0; i < 28; i++){ const d = document.createElement("i"); d.className = "confetti"; const ang = Math.random()*Math.PI*2, r = 120 + Math.random()*180;
+    d.style.cssText = "background:"+cols[i%cols.length]+";--dx:"+(Math.cos(ang)*r)+"px;--dy:"+(Math.sin(ang)*r - 60)+"px;--rot:"+(Math.random()*720-360)+"deg;animation-delay:"+(Math.random()*.1)+"s"; box.appendChild(d); }
+  beep(523, 90); setTimeout(() => beep(659, 90), 90); setTimeout(() => beep(784, 160), 180);
+  clearTimeout(party.h); party.h = setTimeout(() => { box.innerHTML = ""; }, 1600);
+}
+function reopen(c){
+  delete c.closed; S.hist = S.hist.filter(x => x !== c); S.calls.push(c); c.cmts.push({t:now(), by:S.oasis||"SSC", txt:"Call reopened"}); save(); refreshAll();
+}
+
+/* ---------- UNITS ---------- */
+let unitFilter = "all";
+function renderUnits(){
+  const v = $("#v-units");
+  const groups = {all:() => true, free:u => FREE_ST[ustatus(u)], busy:u => !!u.call, out:u => ["OOS","VS","EOS","CAV","STR","SS","AD","OD"].includes(ustatus(u))};
+  const list = S.units.filter(groups[unitFilter]).sort((a, b) => a.id.localeCompare(b.id, undefined, {numeric:true}));
+  const nFree = S.units.filter(groups.free).length;
+  let h = '<div class="h"><h2>Units</h2><span class="cnt">'+nFree+' free · '+S.units.filter(u => u.call).length+' on calls · '+S.units.length+' total</span><span style="flex:1"></span><button class="btn" id="uAdd" style="padding:8px 12px">＋ Unit</button></div>'
+    + '<div class="chips" style="margin-bottom:10px">'+[["all","All"],["free","Available"],["busy","On a call"],["out","Not available"]].map(([k, t]) => '<button class="chip'+(unitFilter===k?" on":"")+'" data-uf="'+k+'">'+t+'</button>').join("")+'</div>';
+  h += '<div class="card">' + (list.length ? list.map(u => {
+    const st = ustatus(u), b = baseBy(u.base), c = u.call && S.calls.find(x => x.id === u.call);
+    return '<button class="urow" data-unit="'+esc(u.id)+'"><span class="uid">'+esc(u.id)+'</span><div class="mid"><span class="ustat s-'+esc(st)+'"><i></i>'+esc(st)+'</span> <span class="pcl">'+esc(u.pcl)+'</span>'
+      + '<div class="sub">'+(c ? esc(c.run+" · "+c.addr) : esc((D.STATUS_WHAT[st]||"")+(b ? " · "+b.abbr+" "+b.name : "")))+'</div></div>'
+      + '<div class="right">'+(c ? priChip(c.pri) : "›")+'</div></button>';
+  }).join("") : '<div class="empty">No units in this list.</div>') + '</div>';
+  v.innerHTML = h;
+  v.querySelectorAll("[data-uf]").forEach(b => b.onclick = () => { unitFilter = b.dataset.uf; renderUnits(); });
+  v.querySelectorAll("[data-unit]").forEach(b => b.onclick = () => openUnit(b.dataset.unit));
+  $("#uAdd").onclick = () => editUnit(null);
+}
+function openUnit(id){
+  const el = openSheet('<div id="uw"></div>', {refresh:() => paint()});
+  const paint = () => {
+    const u = unitById(id); if(!u){ closeSheet(); return; }
+    const st = ustatus(u), b = baseBy(u.base), c = u.call && S.calls.find(x => x.id === u.call);
+    let h = sheetHead('Unit '+esc(u.id)+' <span class="pcl">'+esc(u.pcl)+'</span>', '<button class="iconbtn" id="uEdit" aria-label="Edit">✎</button>') + '<div class="sb">';
+    h += '<div class="row" style="align-items:center"><span class="ustat s-'+esc(st)+'" style="flex:none;font-size:14px"><i></i>'+esc(st)+'</span><span style="color:var(--dim);font-size:13px">'+esc(D.STATUS_WHAT[st]||"")+'</span></div>';
+    h += '<div class="cmdhelp" style="margin-top:6px">Home base: '+esc(b ? b.abbr+" "+b.name+" · "+b.addr : "none")+'</div>';
+    if(c) h += '<button class="li" id="uCall">'+priChip(c.pri)+'<div class="t"><b>'+esc(c.run)+'</b> · '+esc(c.addr)+'<small>Open the call to move this crew through it</small></div><span>›</span></button>';
+    else {
+      h += '<label class="f">Set status</label><div class="towns" style="grid-template-columns:repeat(4,1fr)">' + ["AVA"].concat(IDLE_ST).map(s => '<button data-s="'+s+'" class="'+(s===st?"on":"")+'">'+s+'</button>').join("") + '</div>';
+      h += '<div class="cmdhelp" style="margin-top:6px">BSE / BSEH put the crew at its home base. CAV (meal) and STR take P1 only, P2 if nobody else is within 15 min.</div>';
+      h += '<label class="f">Post to a base</label><select id="uPost"><option value="">Choose a base…</option>'+D.BASES.map(x => '<option value="'+x.code+'">'+esc(x.abbr+" · "+x.name)+'</option>').join("")+'</select>';
+    }
+    h += '</div>';
+    el.querySelector("#uw").innerHTML = h; el.querySelector("#uw").style.display = "contents";
+    el.querySelector("#uEdit").onclick = () => editUnit(u);
+    const uc = el.querySelector("#uCall"); if(uc) uc.onclick = () => { closeSheet(); openCall(c.id); };
+    el.querySelectorAll("[data-s]").forEach(x => x.onclick = () => setUnitStatus(u, x.dataset.s));
+    const up = el.querySelector("#uPost"); if(up) up.onchange = () => { if(up.value){ driveTo(u, up.value, "BSE"); save(); refreshAll(); toast(u.id+" posted to "+baseBy(up.value).abbr+". It drives there and shows BSE on arrival."); } };
+  };
+  paint();
+}
+function setUnitStatus(u, s){
+  u.st = s; u.drive = null;
+  if(s === "BSE" || s === "BSEH"){ const b = baseBy(s === "BSE" && u.postTo ? u.postTo : u.base); if(b) u.pos = {lat:b.lat, lng:b.lng}; if(s === "BSEH") u.postTo = ""; }
+  save(); refreshAll(); buzz(15); toast(u.id+" "+s);
+}
+function editUnit(u){
+  const isNew = !u; u = u || {id:"", pcl:"ATU", base:"72100", st:"BSEH", call:null, pos:null};
+  const el = openSheet(sheetHead(isNew ? "Add a unit" : "Edit "+esc(u.id)) + '<div class="sb">'
+    + '<label class="f">Unit number</label><input id="euId" value="'+esc(u.id)+'" '+(isNew?"":"disabled")+' inputmode="numeric" placeholder="e.g. 2130">'
+    + '<label class="f">PCL</label><select id="euPcl">'+D.PCL.map(p => '<option'+(p===u.pcl?" selected":"")+'>'+p+'</option>').join("")+'</select>'
+    + '<label class="f">Home base</label><select id="euBase">'+D.BASES.map(b => '<option value="'+b.code+'"'+(b.code===u.base?" selected":"")+'>'+esc(b.abbr+" · "+b.name)+'</option>').join("")+'</select>'
+    + '</div><div class="sf">'+(isNew?"":'<button class="btn warn grow" id="euDel">Remove</button>')+'<button class="btn pri grow" id="euOk">Save</button></div>');
+  el.querySelector("#euOk").onclick = () => {
+    const id = el.querySelector("#euId").value.trim().toUpperCase();
+    if(!id){ toast("Unit number?"); return; } if(isNew && unitById(id)){ toast(id+" is already on the board"); return; }
+    u.id = id; u.pcl = el.querySelector("#euPcl").value; u.base = el.querySelector("#euBase").value;
+    if(isNew){ const b = baseBy(u.base); u.pos = {lat:b.lat, lng:b.lng}; S.units.push(u); }
+    save(); closeSheet(); refreshAll(); toast(id+" saved");
+  };
+  const del = el.querySelector("#euDel"); if(del) del.onclick = async () => {
+    if(u.call){ toast("Clear it off its call first"); return; }
+    if(await confirmBox("Remove "+u.id+"?", "<p>The unit comes off the board. Past calls keep their times.</p>", "Remove", true)){ S.units = S.units.filter(x => x !== u); save(); closeAll(); refreshAll(); }
+  };
+}
+
+/* ---------- MAP (offline, drawn by hand: no internet needed) ---------- */
+const MB = {w:-79.72, e:-78.86, n:43.33, s:42.82}, KX = Math.cos(43.07*Math.PI/180);
+const px = (lat, lng) => [(lng - MB.w) * KX * 1000, (MB.n - lat) * 1000];
+let VB = null, mapSel = null;
+function mapHome(){ const [x1] = px(0, MB.e), [, y1] = px(MB.s, 0); VB = {x:0, y:0, w:x1, h:y1}; }
+function mapFocus(lat, lng, zoom){ const [x, y] = px(lat, lng); const r = $("#mapWrap").getBoundingClientRect(); const ar = (r.height || 600) / (r.width || 400);
+  const w = (px(0, MB.e)[0]) / (zoom || 3); VB = {x:x - w/2, y:y - w*ar/2, w, h:w*ar}; }
+const SHORE = { /* rough, for orientation only */
+  ont:[[43.33,-79.72],[43.205,-79.72],[43.205,-79.62],[43.198,-79.56],[43.20,-79.47],[43.19,-79.36],[43.20,-79.29],[43.215,-79.255],[43.22,-79.20],[43.235,-79.14],[43.255,-79.07],[43.27,-79.06],[43.33,-79.06]],
+  riv:[[43.27,-79.06],[43.24,-79.055],[43.20,-79.05],[43.155,-79.045],[43.11,-79.06],[43.08,-79.075],[43.065,-79.07],[43.05,-79.01],[43.02,-78.98],[42.98,-78.95],[42.94,-78.93],[42.905,-78.905]],
+  erie:[[42.905,-78.905],[42.88,-78.93],[42.865,-79.00],[42.87,-79.10],[42.88,-79.20],[42.88,-79.25],[42.86,-79.33],[42.85,-79.45],[42.84,-79.58],[42.83,-79.72],[42.82,-79.72],[42.82,-78.86],[42.905,-78.86]]
+};
+const poly = pts => pts.map(([la, lo]) => px(la, lo).map(v => v.toFixed(1)).join(",")).join(" ");
+function drawMap(){
+  if(!VB){ if($("#mapWrap").clientWidth){ mapFocus(43.06, -79.25, 1.6); } else mapHome(); }
+  const svg = $("#mapSvg"); svg.setAttribute("viewBox", VB.x+" "+VB.y+" "+VB.w+" "+VB.h);
+  const sc = VB.w / ($("#mapWrap").clientWidth || 400); /* map units per screen px */
+  const water = "#123048", land = document.body.classList.contains("light") ? "#e4ebe1" : "#121c17";
+  let h = '<rect x="-200" y="-200" width="2000" height="2000" fill="'+land+'"/>';
+  h += '<polygon points="'+poly(SHORE.ont)+'" fill="'+water+'"/>';
+  h += '<polygon points="'+poly(SHORE.erie)+'" fill="'+water+'"/>';
+  h += '<polyline points="'+poly(SHORE.riv)+'" fill="none" stroke="'+water+'" stroke-width="'+(8*Math.max(.4,Math.min(1.5,1/ (sc*2))))+'" stroke-linejoin="round"/>';
+  h += '<polyline points="'+poly([[43.215,-79.255],[43.16,-79.23],[43.10,-79.21],[43.03,-79.24],[42.95,-79.245],[42.88,-79.25]])+'" fill="none" stroke="'+water+'" stroke-width="'+(4*sc)+'"/>';
+  const HWY = [["QEW",[[43.205,-79.72],[43.195,-79.56],[43.18,-79.45],[43.17,-79.33],[43.165,-79.26],[43.15,-79.20],[43.12,-79.12],[43.10,-79.08],[43.05,-79.05],[42.99,-79.02],[42.93,-78.95],[42.905,-78.91]]],
+    ["406",[[43.165,-79.26],[43.13,-79.25],[43.08,-79.25],[43.03,-79.25],[42.99,-79.245]]],
+    ["405",[[43.15,-79.20],[43.155,-79.12],[43.16,-79.05]]],
+    ["20",[[43.10,-79.60],[43.09,-79.45],[43.06,-79.33],[43.05,-79.27],[43.08,-79.20],[43.10,-79.10]]],
+    ["58",[[42.99,-79.245],[43.04,-79.23],[43.09,-79.21],[43.11,-79.18]]],
+    ["3",[[42.88,-79.25],[42.89,-79.10],[42.91,-78.96]]]];
+  const road = document.body.classList.contains("light") ? "#c9b98a" : "#3a3a26";
+  HWY.forEach(([n, pts]) => { h += '<polyline points="'+poly(pts)+'" fill="none" stroke="'+road+'" stroke-width="'+(3.2*sc)+'" stroke-linecap="round" stroke-linejoin="round"/>';
+    const [x, y] = px(pts[Math.floor(pts.length/2)][0], pts[Math.floor(pts.length/2)][1]);
+    h += '<g><rect x="'+(x-11*sc)+'" y="'+(y-7*sc)+'" width="'+(22*sc)+'" height="'+(14*sc)+'" rx="'+(3*sc)+'" fill="'+(n === "QEW" ? "#1f5fbf" : "#e8e8e8")+'" stroke="#000" stroke-width="'+(.6*sc)+'"/><text x="'+x+'" y="'+(y+3.5*sc)+'" font-size="'+(8.5*sc)+'" text-anchor="middle" font-weight="900" fill="'+(n === "QEW" ? "#fff" : "#111")+'">'+n+'</text></g>'; });
+  for(const k in TOWNS){ const a = ANCHOR[k]; if(!a || k === "OUTSIDE") continue; const [x, y] = px(a.lat, a.lng);
+    h += '<text x="'+x+'" y="'+(y - 26*sc)+'" font-size="'+(11*sc)+'" fill="#6f8a7c" text-anchor="middle" font-weight="700" letter-spacing="'+(sc)+'">'+esc(TOWNS[k].toUpperCase())+'</text>'; }
+  D.BASES.forEach(b => { const [x, y] = px(b.lat, b.lng);
+    h += '<g data-base="'+b.code+'"><circle cx="'+x+'" cy="'+y+'" r="'+(9*sc)+'" fill="#1a3a8a" stroke="#fff" stroke-width="'+(1.2*sc)+'"/><text x="'+x+'" y="'+(y+3.6*sc)+'" font-size="'+(10*sc)+'" text-anchor="middle" fill="#fff">✶</text>'
+      + '<text x="'+x+'" y="'+(y+20*sc)+'" font-size="'+(9*sc)+'" text-anchor="middle" fill="#9db4ff" font-weight="700">'+esc(b.abbr.replace(" ",""))+'</text></g>'; });
+  HOSP.forEach(hp => { const [x, y] = px(hp.lat, hp.lng);
+    h += '<g><rect x="'+(x-8*sc)+'" y="'+(y-8*sc)+'" width="'+(16*sc)+'" height="'+(16*sc)+'" rx="'+(3*sc)+'" fill="#c0392b" stroke="#fff" stroke-width="'+(1.2*sc)+'"/><text x="'+x+'" y="'+(y+4.5*sc)+'" font-size="'+(12*sc)+'" text-anchor="middle" fill="#fff" font-weight="900">H</text></g>'; });
+  S.calls.forEach(c => { if(c.lat == null) return; const [x, y] = px(c.lat, c.lng); const col = {"1":"#7030A0","2":"#FF854A","2H":"#FF0000","3":"#FFFF00","4":"#00FFFF","5":"#41FA45"}[c.pri] || "#FF69B4";
+    const sel = mapSel && mapSel.type === "call" && mapSel.id === c.id; const r = (sel ? 15 : 12) * sc;
+    h += '<g data-mcall="'+c.id+'"><path d="M'+x+' '+(y)+' l'+(-r*.8)+' '+(-r*1.5)+' a'+r+' '+r+' 0 1 1 '+(r*1.6)+' 0z" fill="'+col+'" stroke="'+(sel?"#fff":"#000")+'" stroke-width="'+(1.5*sc)+'"/>'
+      + '<text x="'+x+'" y="'+(y - r*1.75)+'" font-size="'+(10*sc)+'" text-anchor="middle" font-weight="800" fill="'+(["1","2H"].includes(c.pri)?"#fff":"#000")+'">'+esc(c.pri)+'</text>'
+      + (!c.units.length ? '<circle cx="'+x+'" cy="'+(y - r*2)+'" r="'+(r*1.6)+'" fill="none" stroke="'+col+'" stroke-width="'+(2*sc)+'"><animate attributeName="r" values="'+(r)+';'+(r*2.4)+'" dur="1.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.2s" repeatCount="indefinite"/></circle>' : "")
+      + '</g>'; });
+  const placed = {};
+  S.units.forEach(u => { const p = upos(u); let [x, y] = px(p.lat, p.lng); const key = Math.round(x/(14*sc))+":"+Math.round(y/(14*sc)); const n = placed[key] = (placed[key]||0) + 1;
+    x += (n-1) * 15 * sc; y += 12 * sc; const st = ustatus(u);
+    const col = getComputedStyle(document.body).getPropertyValue({AVA:"--lantern",NTF:"--amber",ENR:"--blue",ARR:"--cyan",DPT:"--orange",ARD:"--orange",TOC:"--plum"}[st] || (FREE_ST[st] ? "--teal" : "--dimmer")).trim();
+    const sel = mapSel && mapSel.type === "unit" && mapSel.id === u.id;
+    h += '<g data-munit="'+esc(u.id)+'"><rect x="'+(x - 15*sc)+'" y="'+(y)+'" width="'+(30*sc)+'" height="'+(13*sc)+'" rx="'+(3*sc)+'" fill="'+col+'" stroke="'+(sel?"#fff":"#000")+'" stroke-width="'+(1*sc)+'"/>'
+      + '<text x="'+x+'" y="'+(y + 9.6*sc)+'" font-size="'+(9*sc)+'" text-anchor="middle" font-weight="800" fill="#000">'+esc(u.id)+'</text></g>'; });
+  svg.innerHTML = h;
+  $("#mLegend").innerHTML = '<span style="color:#e55">■</span> hospital · ✶ base · <span style="color:var(--lantern)">■</span> free · <span style="color:var(--amber)">■</span> NTF · <span style="color:var(--blue)">■</span> ENR · <span style="color:var(--cyan)">■</span> ARR<br>Offline drawing · shoreline is rough';
+  paintPop();
+}
+function paintPop(){
+  const pop = $("#mPop"); if(!mapSel){ pop.classList.remove("on"); return; }
+  let h = "";
+  if(mapSel.type === "call"){ const c = S.calls.find(x => x.id === mapSel.id); if(!c){ mapSel = null; return paintPop(); }
+    h = '<div class="row" style="align-items:center">'+priChip(c.pri)+'<div style="flex:5;min-width:0"><b>'+esc(c.run)+'</b> · '+esc(c.addr)+'<div class="cmdhelp">'+esc(c.det+" "+c.desc)+'</div></div></div>'
+      + '<div class="row" style="margin-top:8px"><button class="btn" data-pa="rec">Recommend</button><button class="btn pri" data-pa="open">Open call</button></div>'; }
+  else if(mapSel.type === "unit"){ const u = unitById(mapSel.id); if(!u){ mapSel = null; return paintPop(); } const st = ustatus(u);
+    h = '<div class="row" style="align-items:center"><b style="flex:none;font-size:18px">'+esc(u.id)+'</b><span class="ustat s-'+st+'" style="flex:none"><i></i>'+st+'</span><span class="cmdhelp" style="flex:3">'+esc(D.STATUS_WHAT[st]||"")+'</span></div>'
+      + '<div class="row" style="margin-top:8px"><button class="btn pri" data-pa="unit">Open unit</button></div>'; }
+  else if(mapSel.type === "base"){ const b = baseBy(mapSel.id); const here = S.units.filter(u => u.base === b.code);
+    h = '<b>✶ '+esc(b.abbr+" · "+b.name)+'</b><div class="cmdhelp">'+esc(b.addr)+'</div><div class="cmdhelp">Home base of: '+(here.map(u => esc(u.id)).join(", ") || "nobody on the board")+'</div>'; }
+  pop.innerHTML = h; pop.classList.add("on");
+  pop.querySelectorAll("[data-pa]").forEach(b => b.onclick = () => {
+    const a = b.dataset.pa; if(a === "open") openCall(mapSel.id); if(a === "rec"){ const c = S.calls.find(x => x.id === mapSel.id); assignSheet(c, true); } if(a === "unit") openUnit(mapSel.id); });
+}
+(function mapGestures(){
+  const wrap = $("#mapWrap"); const pts = new Map(); let last = null, moved = 0;
+  const toMap = (cx, cy) => { const r = wrap.getBoundingClientRect(); return [VB.x + (cx - r.left) / r.width * VB.w, VB.y + (cy - r.top) / r.height * VB.h]; };
+  const zoomAt = (cx, cy, f) => { const [mx, my] = toMap(cx, cy); const nw = Math.max(30, Math.min(1400, VB.w * f)); const k = nw / VB.w;
+    VB = {x:mx - (mx - VB.x) * k, y:my - (my - VB.y) * k, w:nw, h:VB.h * k}; drawMap(); };
+  wrap.addEventListener("pointerdown", e => { wrap.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x:e.clientX, y:e.clientY}); moved = 0; last = null; });
+  wrap.addEventListener("pointermove", e => {
+    if(!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId); const r = wrap.getBoundingClientRect();
+    if(pts.size === 1){ const dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy);
+      VB.x -= dx / r.width * VB.w; VB.y -= dy / r.height * VB.h; p.x = e.clientX; p.y = e.clientY; $("#mapSvg").setAttribute("viewBox", VB.x+" "+VB.y+" "+VB.w+" "+VB.h); }
+    else if(pts.size === 2){ p.x = e.clientX; p.y = e.clientY; const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if(last){ zoomAt((a.x + b.x)/2, (a.y + b.y)/2, last / d); } last = d; moved = 99; }
+  });
+  const up = e => {
+    if(pts.size === 1 && moved < 8){ const t = document.elementFromPoint(e.clientX, e.clientY); const g = t && t.closest("[data-mcall],[data-munit],[data-base]");
+      mapSel = g ? (g.dataset.mcall ? {type:"call", id:g.dataset.mcall} : g.dataset.munit ? {type:"unit", id:g.dataset.munit} : {type:"base", id:g.dataset.base}) : null; drawMap(); }
+    else if(pts.size === 1) drawMap();
+    pts.delete(e.pointerId); if(pts.size < 2) last = null;
+  };
+  wrap.addEventListener("pointerup", up); wrap.addEventListener("pointercancel", e => { pts.delete(e.pointerId); });
+  wrap.addEventListener("wheel", e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY > 0 ? 1.15 : 1/1.15); }, {passive:false});
+  $("#mIn").onclick = () => { const r = wrap.getBoundingClientRect(); zoomAt(r.left + r.width/2, r.top + r.height/2, 1/1.5); };
+  $("#mOut").onclick = () => { const r = wrap.getBoundingClientRect(); zoomAt(r.left + r.width/2, r.top + r.height/2, 1.5); };
+  $("#mHome").onclick = () => { mapFocus(43.06, -79.25, 1.6); mapSel = null; drawMap(); };
+})();
+
+/* ---------- HISTORY ---------- */
+let histQ = "";
+function renderHist(){
+  const v = $("#v-hist");
+  const q = histQ.toLowerCase();
+  const list = S.hist.filter(c => !q || [c.run, c.addr, c.city, c.det, c.desc, c.units.map(a => a.u).join(" "), c.closed && c.closed.label].join(" ").toLowerCase().includes(q));
+  let h = '<div class="h"><h2>History</h2><span class="cnt">'+S.hist.length+' closed</span></div><input id="hq" placeholder="Search run #, address, unit, code" value="'+esc(histQ)+'" style="margin-bottom:10px">';
+  h += list.length ? list.slice(0, 200).map(c => '<div class="card"><button class="ccard '+priCls(c.pri)+'" data-hc="'+c.id+'"><div class="stripe"></div><div class="body"><div class="r1">'+priChip(c.pri)
+    + '<span class="run mono">'+esc(c.run)+'</span><span class="age mono">'+hm(c.t1)+'–'+hm(c.closed && c.closed.t)+'</span></div><div class="addr">'+esc(c.addr)+'</div><div class="det">'+esc(c.closed ? c.closed.label : "")+'</div>'
+    + '<div class="ulist">'+c.units.map(a => '<span class="ustat"><i style="background:var(--dimmer)"></i>'+esc(a.u)+'</span>').join("")+'</div></div></button></div>').join("")
+    : '<div class="empty">No closed calls yet.</div>';
+  v.innerHTML = h;
+  const inp = v.querySelector("#hq"); inp.oninput = () => { histQ = inp.value; const pos = inp.selectionStart; renderHist(); const n = $("#hq"); n.focus(); n.setSelectionRange(pos, pos); };
+  v.querySelectorAll("[data-hc]").forEach(b => b.onclick = () => openCall(b.dataset.hc));
+}
+
+/* ---------- COMMAND LINE (the CAD verbs, for people who'd rather type) ---------- */
+const TVERB = {ASG:"ntf", ASSIGN:"ntf", NTF:"ntf", ENR:"enr", ER:"enr", ARR:"arr", AR:"arr", OS:"arr", PTC:"ptc", DPT:"dpt", TRN:"dpt", ARD:"ard", AH:"ard", TOC:"toc", AVA:"ava", CLR:"ava"};
+const SVERB = ["AP","ENP","BSE","BSEH","LA","CAV","VS","STR","SS","D1","AD","OOS","EOS","OD"];
+const cmdLog = [];
+$("#cmdBtn").onclick = () => openCmd();
+function openCmd(){
+  const sel = openCallId ? callById(openCallId) : null;
+  const el = openSheet(sheetHead("Command line") + '<div class="sb"><div class="row"><input id="cmdIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ASG 2101"><button class="btn pri" id="cmdGo" style="flex:none">Run</button></div>'
+    + '<div class="cmdhelp" style="margin-top:8px">'+(sel ? 'Selected call: <b>'+esc(sel.run)+'</b>. ' : 'No call open: unit verbs find the unit\'s own call. ')
+    + 'Examples: <code>ASG 2101</code> <code>ARR 2101 0447</code> <code>AVA 2101</code> <code>AP 2103 NF00</code> <code>CAV 2105</code> <code>ZU 2101</code> <code>COM text</code> <code>NC</code></div>'
+    + '<div class="cmdlog" id="cmdLog">'+cmdLog.slice(-20).reverse().map(l => '<div class="'+(l.bad?"bad":"")+'">'+esc(l.t)+'</div>').join("")+'</div></div>');
+  const inp = el.querySelector("#cmdIn"); setTimeout(() => inp.focus(), 250);
+  const run = () => { const r = runCmd(inp.value, sel); cmdLog.push({t:(r.bad?"✗ ":"✓ ")+inp.value.toUpperCase()+(r.msg?" — "+r.msg:""), bad:r.bad});
+    if(r.bad){ toast(r.msg); buzz([40,40,40]); } else { inp.value = ""; toast(r.msg || "Done"); }
+    el.querySelector("#cmdLog").innerHTML = cmdLog.slice(-20).reverse().map(l => '<div class="'+(l.bad?"bad":"")+'">'+esc(l.t)+'</div>').join("");
+    if(r.after){ closeSheet(); r.after(); } };
+  el.querySelector("#cmdGo").onclick = run;
+  inp.addEventListener("keydown", e => { if(e.key === "Enter") run(); });
+}
+function parseHHMM(s){ if(!/^\d{3,4}$/.test(s||"")) return null; s = s.padStart(4, "0"); const d = new Date(); d.setHours(+s.slice(0,2), +s.slice(2), 0, 0); if(d.getTime() > now() + 60000) d.setDate(d.getDate()-1); return d.getTime(); }
+function runCmd(line, sel){
+  const p = String(line||"").trim().toUpperCase().split(/\s+/); const v = p[0]; if(!v) return {bad:true, msg:"Type a command"};
+  if(v === "NC") return {msg:"New call", after:() => newCall()};
+  if(v === "COM" || v === "CMT"){ if(!sel) return {bad:true, msg:"Open a call first"}; sel.cmts.push({t:now(), by:S.oasis||"SSC", txt:String(line).trim().slice(v.length).trim()}); save(); refreshAll(); return {msg:"Comment added to "+sel.run}; }
+  if(v === "ZU" || v === "ZI"){ const u = unitById(p[1]||""); if(v === "ZU" && !u) return {bad:true, msg:"No unit "+(p[1]||"")};
+    if(v === "ZU") return {msg:"Map on "+u.id, after:() => { closeAll(); show("map"); const q = upos(u); mapFocus(q.lat, q.lng, 6); mapSel = {type:"unit", id:u.id}; drawMap(); }};
+    const c = S.calls.find(x => x.run.replace("-","") === (p[1]||"").replace("-","")); if(!c) return {bad:true, msg:"No open call "+(p[1]||"")};
+    return {msg:"Map on "+c.run, after:() => { closeAll(); show("map"); mapFocus(c.lat, c.lng, 6); mapSel = {type:"call", id:c.id}; drawMap(); }}; }
+  const u = unitById(p[1] || ""); if(!u) return {bad:true, msg:p[1] ? "No unit "+p[1]+" on the board" : "Which unit? e.g. "+v+" 2101"};
+  if(TVERB[v]){
+    const k = TVERB[v], t = p[2] ? parseHHMM(p[2]) : now(); if(p[2] && !t) return {bad:true, msg:"Time is HHMM, e.g. 0447"};
+    if(k === "ntf"){ if(!sel) return {bad:true, msg:"Open the call to assign to first"}; if(sel.closed) return {bad:true, msg:"That call is closed"};
+      if(u.call) return {bad:true, msg:u.id+" is already on a call. Use Assign to divert."}; assignUnit(sel, u); if(p[2]) sel.units[sel.units.length-1].ntf = t; save(); refreshAll(); return {msg:u.id+" notified"}; }
+    const c = S.calls.find(x => x.id === u.call); if(!c) return {bad:true, msg:u.id+" is not on a call"};
+    const a = c.units.find(x => x.u === u.id && !x.ava); stamp(c, a, k, t); return {msg:u.id+" "+TBY[k].abbr+" on "+c.run};
+  }
+  if(SVERB.includes(v)){ if(u.call) return {bad:true, msg:u.id+" is on a call. Clear it first (AVA)."};
+    if(v === "AP" && p[2]){ const b = D.BASES.find(x => x.abbr.replace(" ","") === p[2].replace(" ","") || x.code === p[2]); if(!b) return {bad:true, msg:"No base "+p[2]}; driveTo(u, b.code, "BSE"); save(); refreshAll(); return {msg:u.id+" posted to "+b.abbr}; }
+    setUnitStatus(u, v === "OD" ? "OOS" : v); return {msg:u.id+" "+v};
+  }
+  return {bad:true, msg:"Unknown command "+v};
+}
+
+/* ---------- SETTINGS ---------- */
+$("#bSettings").onclick = () => {
+  const el = openSheet(sheetHead("Settings") + '<div class="sb">'
+    + '<div class="setrow"><div>Desk #<small>Run numbers are desk-####, e.g. '+S.desk+'-0001</small></div><select id="stDesk" style="width:90px">'+[1,2,3,4,5,6,7,8,9,10,11,12,13].map(d => '<option'+(d==S.desk?" selected":"")+'>'+d+'</option>').join("")+'</select></div>'
+    + '<div class="setrow"><div>Your initials or #<small>Shown on comments you add</small></div><input id="stOasis" style="width:120px" value="'+esc(S.oasis)+'" placeholder="SSC"></div>'
+    + '<div class="setrow"><div>Look</div><div class="seg" style="width:170px"><button data-th="dark">Dark</button><button data-th="light">Light</button></div></div>'
+    + '<div class="setrow"><div>Sounds & buzz</div><div class="seg" style="width:170px"><button data-snd="1">On</button><button data-snd="0">Off</button></div></div>'
+    + '<label class="f">Practice board</label>'
+    + '<div class="row"><button class="btn" id="stSeed">Load sample shift</button><button class="btn warn" id="stClear">Clear everything</button></div>'
+    + '<label class="f">Move this board</label>'
+    + '<div class="row"><button class="btn" id="stExp">Save a copy</button><button class="btn" id="stImp">Open a copy</button></div><input type="file" id="stFile" accept=".json,application/json" hidden>'
+    + (window.MB_FORGET_PLANS ? '<label class="f">Response plans</label><button class="btn" id="stForget" style="width:100%">Lock the plans again on this phone</button>' : "")
+    + '<label class="f">Install</label><div class="infobox">On Android in Chrome: menu ⋮ → <b>Add to Home screen</b> (or <b>Install app</b>). It then opens full screen and works with no signal.</div>'
+    + '<div class="cmdhelp" style="margin-top:14px">Morbius Mobile · experiment · '+esc(D.MPDS_VER)+' · cards '+esc(D.MPDS_CARDS_VER)+'. Everything stays on this phone. Practice only: nothing here goes into OIE.</div>'
+    + '</div>');
+  const paint = () => { el.querySelectorAll("[data-th]").forEach(b => b.classList.toggle("on", b.dataset.th === S.theme)); el.querySelectorAll("[data-snd]").forEach(b => b.classList.toggle("on", (b.dataset.snd === "1") === !!S.sound)); };
+  paint();
+  el.querySelector("#stDesk").onchange = e => { S.desk = +e.target.value; save(); };
+  el.querySelector("#stOasis").onchange = e => { S.oasis = e.target.value.trim().slice(0, 12); save(); };
+  el.querySelectorAll("[data-th]").forEach(b => b.onclick = () => { S.theme = b.dataset.th; applyTheme(); save(); paint(); drawMap(); });
+  el.querySelectorAll("[data-snd]").forEach(b => b.onclick = () => { S.sound = b.dataset.snd === "1"; save(); paint(); });
+  el.querySelector("#stSeed").onclick = async () => { if(await confirmBox("Load the sample shift?", "<p>This replaces the board on this phone with invented calls and units.</p>", "Load", true)){ const th = S.theme; seed(); S.theme = th; save(); closeAll(); render(); toast("Sample shift loaded"); } };
+  el.querySelector("#stClear").onclick = async () => { if(await confirmBox("Clear everything?", "<p>All calls, units and history on this phone are removed.</p>", "Clear", true)){ const th = S.theme, d = S.desk; S = blank(); S.theme = th; S.desk = d; save(); closeAll(); render(); toast("Board cleared"); } };
+  el.querySelector("#stExp").onclick = () => {
+    const txt = JSON.stringify(S);
+    const ex = openSheet(sheetHead("Save a copy") + '<div class="sb"><div class="cmdhelp">Copy this text into a note or email, or download it as a file. “Open a copy” reads it back on any phone or PC.</div>'
+      + '<textarea id="exT" rows="6" readonly style="margin-top:10px;font-size:12px" class="mono"></textarea></div><div class="sf"><button class="btn grow" id="exD">Download file</button><button class="btn pri grow" id="exC">Copy</button></div>');
+    ex.querySelector("#exT").value = txt;
+    if(window.self !== window.top) ex.querySelector("#exD").remove(); /* inside a viewer frame a download goes nowhere: Copy only */
+    ex.querySelector("#exC").onclick = () => { navigator.clipboard.writeText(txt).then(() => toast("Copied"), () => { ex.querySelector("#exT").select(); toast("Select all and copy"); }); };
+    ex.querySelector("#exD").onclick = () => { try{ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], {type:"application/json"}));
+      a.download = "morbius-mobile-"+new Date().getFullYear()+"-"+pad(new Date().getMonth()+1)+"-"+pad(new Date().getDate())+".json"; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ toast("Download blocked here. Use Copy."); } };
+  };
+  const fg = el.querySelector("#stForget"); if(fg) fg.onclick = async () => { if(await confirmBox("Lock the plans?", "<p>The plans are removed from this phone. You'll need the passphrase to unlock them again.</p>", "Lock", true)) window.MB_FORGET_PLANS(); };
+  el.querySelector("#stImp").onclick = () => el.querySelector("#stFile").click();
+  el.querySelector("#stFile").onchange = e => { const f = e.target.files[0]; if(!f) return; f.text().then(t => { try{ const s = JSON.parse(t); if(s.v !== 1 || !Array.isArray(s.calls)) throw 0; S = s; save(); closeAll(); applyTheme(); render(); toast("Board opened"); }catch(x){ toast("That file isn't a Morbius Mobile board"); } }); };
+};
+function applyTheme(){ document.body.classList.toggle("light", S.theme === "light"); document.querySelector('meta[name=theme-color]').content = S.theme === "light" ? "#EEF1EE" : "#0a0f0d"; }
+
+/* ---------- render + tick ---------- */
+function render(){
+  if(VIEW === "calls") renderCalls(); else if(VIEW === "units") renderUnits(); else if(VIEW === "map") drawMap(); else renderHist();
+  const pend = S.calls.filter(c => !c.units.length).length; const b = $("#bdgCalls"); b.hidden = !pend; b.textContent = pend;
+  $("#fab").style.display = $("#cmdBtn").style.display = VIEW === "map" ? "none" : "";
+}
+let alerted = {};
+function tick(){
+  $("#clock").textContent = hms(now());
+  gameTick(); driveTick();
+  if(VIEW === "map" && (S.units.some(u => u.drive) || S.calls.some(c => c.units.some(a => (a.enr && !a.arr) || (a.dpt && !a.ard))))) drawMap();
+  if(VIEW === "calls" && G().on && !stack.length){ const sig = gameStep()+"|"+G().radio.length+"|"+(isDispSeat() ? uncovered().join() : "")+"|"+S.calls.map(c => c.units.length+(c.notif ? Object.values(c.notif).filter(x => x.at).length : 0)).join(); if(sig !== tick.sig){ tick.sig = sig; renderCalls(); } }
+  document.querySelectorAll("[data-age]").forEach(e => { const c = S.calls.find(x => x.id === e.dataset.age); if(c && c.t1) e.textContent = dur(now() - c.t1); });
+  const late = S.calls.filter(lateCall);
+  const bar = $("#alertBar");
+  if(late.length){
+    const c = late.sort((a, b) => (a.pri > b.pri) - (a.pri < b.pri))[0];
+    bar.textContent = "⚠ P"+c.pri+" "+c.run+" ("+c.city+") waiting "+dur(now() - c.t1)+" with no unit"+(late.length > 1 ? "  +"+(late.length-1)+" more" : "");
+    bar.classList.add("on"); bar.onclick = () => openCall(c.id);
+    late.forEach(c => { if(!alerted[c.id]){ alerted[c.id] = 1; buzz([200,100,200]); beep(660, 250); setTimeout(() => beep(990, 250), 300); } });
+    if(VIEW === "calls") document.querySelectorAll("[data-call]").forEach(b => { const c = S.calls.find(x => x.id === b.dataset.call); b.parentElement.classList.toggle("late", !!(c && lateCall(c))); });
+  } else {
+    const un = isDispSeat() ? uncovered() : [];
+    if(un.length){ bar.textContent = "⚠ No free crew near "+un.map(z => TOWNS[z]).join(", ")+". Tap to move a crew up."; bar.classList.add("on"); bar.onclick = () => moveUpSheet(un[0]); }
+    else bar.classList.remove("on");
+  }
+}
+applyTheme(); render(); tick(); setInterval(tick, 1000);
+(function(){ const sp = $("#splash"); const go = () => { sp.classList.add("out"); setTimeout(() => sp.remove(), 600); };
+  const who = window.MB_USER;
+  if(who && who.oasis && !S.oasis){ S.oasis = who.oasis; save(); }
+  if(who && who.name && !sessionStorage.getItem("mbm.welcome")){ sessionStorage.setItem("mbm.welcome", "1"); sessionStorage.removeItem("mbm.splash");
+    const w = document.createElement("div"); w.className = "welcome"; w.textContent = "WELCOME " + who.name.toUpperCase(); sp.querySelector(".in").appendChild(w); }
+  if(sessionStorage.getItem("mbm.splash")){ sp.remove(); return; } sessionStorage.setItem("mbm.splash", "1"); sp.onclick = go; setTimeout(go, who && who.name ? 2600 : 1700); })();
+window.addEventListener("storage", e => { if(e.key === KEY){ S = load() || S; refreshAll(); } });
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
