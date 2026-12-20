@@ -189,6 +189,9 @@ label.f{display:block; font-size:12px; font-weight:700; color:var(--dim); margin
 .cmdlog div{padding:3px 0; border-bottom:1px dashed var(--line)}
 .cmdlog .bad{color:var(--red)}
 
+#upd{position:fixed; left:12px; right:12px; bottom:calc(140px + var(--safeB)); z-index:59; display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:16px; background:var(--accent); color:var(--accentInk); font-weight:800; font-size:15px; box-shadow:var(--shadow); border:0; text-align:left; animation:updIn .35s ease-out}
+#upd small{display:block; font-weight:600; opacity:.8; font-size:12px}
+@keyframes updIn{from{transform:translateY(20px); opacity:0}}
 #toast{position:fixed; left:50%; bottom:calc(84px + var(--safeB)); transform:translateX(-50%) translateY(12px); background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:12px; font-weight:700; font-size:14px; opacity:0; transition:.2s; z-index:60; max-width:90vw; text-align:center; pointer-events:none}
 #toast.on{opacity:1; transform:translateX(-50%)}
 .seg{display:flex; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:3px}
@@ -413,14 +416,18 @@ body.light .sweep{mix-blend-mode:multiply; opacity:.5}
     const n = stored();
     if(!n){ wipe(); const why = sessionStorage.getItem("mbm.removed"); sessionStorage.removeItem("mbm.removed"); showLock(why ? "Your Oasis # is no longer on the list, so the plans were removed from this phone." : ""); return; }
     await setUser(n); start();
-    /* With a signal, check again. Offline or a bad answer: keep working with what is on the phone. */
-    let f; try{ f = await getFile(); }catch(e){ return; }
-    let ver = null; try{ ver = localStorage.getItem(VKEY); }catch(e){}
-    if(ver === f.iv) { /* same file: still re-check, a number can only lose its slot in a new file */ return; }
-    let txt; try{ txt = await openWith(f, n); }catch(e){ return; }
-    if(!txt){ wipe(); try{ localStorage.removeItem("morbius.mobile.v1"); }catch(e){} sessionStorage.setItem("mbm.removed", "1"); location.reload(); return; }
-    keep(txt, n, f); /* newer plans take effect next time the app opens */
   });
+  /* Called by the app at launch and by "Check for updates". "new" = newer plans saved (reload to use them),
+     "same", "offline", or "removed" (this Oasis # lost its slot: plans wiped, back to the lock). */
+  window.MB_CHECK_PLANS = async () => {
+    let n = null, ver = null; try{ n = localStorage.getItem(OKEY); ver = localStorage.getItem(VKEY); }catch(e){}
+    if(!n) return "same";
+    let f; try{ f = await getFile(); }catch(e){ return "offline"; }
+    if(ver === f.iv) return "same";
+    let txt; try{ txt = await openWith(f, n); }catch(e){ return "offline"; }
+    if(!txt){ wipe(); try{ localStorage.removeItem("morbius.mobile.v1"); }catch(e){} sessionStorage.setItem("mbm.removed", "1"); location.reload(); return "removed"; }
+    keep(txt, n, f); return "new";
+  };
 })();
 </script>
 
@@ -435,6 +442,7 @@ body.light .sweep{mix-blend-mode:multiply; opacity:.5}
    ===================================================================== */
 const D = window.MBDATA;
 const KEY = "morbius.mobile.v1";
+const APP_VER = "1.2"; /* bump on every release: phones compare it with version.json */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const now = () => Date.now();
@@ -1591,6 +1599,7 @@ $("#bSettings").onclick = () => {
     + '<div class="row"><button class="btn" id="stSeed">Load sample shift</button><button class="btn warn" id="stClear">Clear everything</button></div>'
     + '<label class="f">Move this board</label>'
     + '<div class="row"><button class="btn" id="stExp">Save a copy</button><button class="btn" id="stImp">Open a copy</button></div><input type="file" id="stFile" accept=".json,application/json" hidden>'
+    + '<label class="f">Updates</label><button class="btn" id="stUpd" style="width:100%">Check for updates</button><small style="display:block;color:var(--dim);margin:6px 2px 0">App version '+APP_VER+(window.MBDATA && MBDATA.MPDS_VER ? ' · MPDS '+esc(String(MBDATA.MPDS_VER)) : '')+'</small>'
     + (window.MB_FORGET_PLANS ? '<label class="f">Response plans</label><button class="btn" id="stForget" style="width:100%">Lock the plans again on this phone</button>' : "")
     + '<label class="f">Install</label><div class="infobox">On Android in Chrome: menu ⋮ → <b>Add to Home screen</b> (or <b>Install app</b>). It then opens full screen and works with no signal.</div>'
     + '<div class="cmdhelp" style="margin-top:14px">Morbius Mobile · experiment · '+esc(D.MPDS_VER)+' · cards '+esc(D.MPDS_CARDS_VER)+'. Everything stays on this phone. Practice only: nothing here goes into OIE.</div>'
@@ -1613,7 +1622,8 @@ $("#bSettings").onclick = () => {
     ex.querySelector("#exD").onclick = () => { try{ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], {type:"application/json"}));
       a.download = "morbius-mobile-"+new Date().getFullYear()+"-"+pad(new Date().getMonth()+1)+"-"+pad(new Date().getDate())+".json"; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ toast("Download blocked here. Use Copy."); } };
   };
-  const fg = el.querySelector("#stForget"); if(fg) fg.onclick = async () => { if(await confirmBox("Lock the plans?", "<p>The plans are removed from this phone. You'll need the passphrase to unlock them again.</p>", "Lock", true)) window.MB_FORGET_PLANS(); };
+  el.querySelector("#stUpd").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; bt.textContent = "Checking…"; await checkUpdates(true); bt.disabled = false; bt.textContent = "Check for updates"; };
+  const fg = el.querySelector("#stForget"); if(fg) fg.onclick = async () => { if(await confirmBox("Lock the plans?", "<p>The plans are removed from this phone. You'll need your Oasis # to unlock them again.</p>", "Lock", true)) window.MB_FORGET_PLANS(); };
   el.querySelector("#stImp").onclick = () => el.querySelector("#stFile").click();
   el.querySelector("#stFile").onchange = e => { const f = e.target.files[0]; if(!f) return; f.text().then(t => { try{ const s = JSON.parse(t); if(s.v !== 1 || !Array.isArray(s.calls)) throw 0; S = s; save(); closeAll(); applyTheme(); render(); toast("Board opened"); }catch(x){ toast("That file isn't a Morbius Mobile board"); } }); };
 };
@@ -1653,6 +1663,24 @@ applyTheme(); render(); tick(); setInterval(tick, 1000);
   if(who && who.name && !sessionStorage.getItem("mbm.welcome")){ sessionStorage.setItem("mbm.welcome", "1"); sessionStorage.removeItem("mbm.splash");
     const w = document.createElement("div"); w.className = "welcome"; w.textContent = "WELCOME " + who.name.toUpperCase(); sp.querySelector(".in").appendChild(w); }
   if(sessionStorage.getItem("mbm.splash")){ sp.remove(); return; } sessionStorage.setItem("mbm.splash", "1"); sp.onclick = go; setTimeout(go, who && who.name ? 2600 : 1700); })();
+/* Updates: with a signal, look for a newer app (version.json) and newer plans (the unlock layer). */
+async function checkUpdates(manual){
+  if(navigator.onLine === false){ if(manual) toast("No signal. Try again later."); return; }
+  let app = false, plans = false;
+  try{ const r = await fetch("version.json", {cache:"no-store"}); if(r.ok){ const j = await r.json(); app = !!(j && j.v && j.v !== APP_VER); } }catch(e){}
+  try{ if(window.MB_CHECK_PLANS){ const r = await window.MB_CHECK_PLANS(); if(r === "removed") return; plans = r === "new"; } }catch(e){}
+  if(app || plans) showUpdate(app, plans); else if(manual) toast("You're up to date");
+}
+function showUpdate(app, plans){
+  let b = $("#upd"); if(b) b.remove();
+  b = document.createElement("button"); b.id = "upd";
+  b.innerHTML = '<span style="font-size:22px">⬆</span><span>'+(app ? "New version ready" : "New response plans ready")+'<small>Tap to update'+(app && plans ? " (app and plans)" : "")+'</small></span>';
+  b.onclick = async () => { b.querySelector("small").textContent = "Updating…";
+    try{ if(navigator.serviceWorker){ const rg = await navigator.serviceWorker.getRegistration(); if(rg) await rg.update(); } if(window.caches){ for(const k of await caches.keys()) await caches.delete(k); } }catch(e){}
+    location.reload(); };
+  document.body.appendChild(b);
+}
+setTimeout(() => checkUpdates(false), 2500);
 window.addEventListener("storage", e => { if(e.key === KEY){ S = load() || S; refreshAll(); } });
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
