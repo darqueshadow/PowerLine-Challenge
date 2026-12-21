@@ -1131,11 +1131,34 @@
         location.assign(back);
         return;
       }
-      exitToHub();
-      write("close this tab to go back to nerva beacon.", "hi");
+      /* 🔄 2026-12-21 — also Power Off's way out, which can arrive with no game running */
+      if (running) exitToHub();
+      write("this browser will not let the page close itself.", "dim");
+      write("close this tab to power down.", "hi");
       ready();
     }, 600);
   }
+
+  /* 🆕 2026-12-21 — A GAME THAT LEAVES BY NAVIGATING, NOT BY ASKING. His report (12-21, after the
+     12-16 fix): in a browser, leaving a PLC game still dropped him on this screen with no way to
+     power down. Exit Game, F12 and `cat:exit` all reach `exitGame`, but a cartridge can also leave
+     on its own: Pitstop's cassette eject sends its frame to the old Training Console
+     (../../../index.html), a whole second menu inside the play overlay. So when the play frame
+     lands on a page OUTSIDE the running cartridge's own folder, that is the game leaving, and it
+     leaves the ordinary way. about:blank (exit's own blanking) is not a page and is ignored. */
+  function cartridgeRoot(disk) {
+    var path = new URL(disk.launch, location.href).pathname;
+    var m = /^.*\/cartridges\/[^/]+\//.exec(path);
+    return m ? m[0] : path.replace(/[^/]*$/, "");
+  }
+  frame.addEventListener("load", function () {
+    if (!running || running.runner !== "plc") return;
+    var here;
+    try { here = frame.contentWindow.location; } catch (e) { return; }   /* another origin: not ours to read */
+    if (!here || here.protocol === "about:") return;
+    if (decodeURIComponent(here.pathname).indexOf(decodeURIComponent(cartridgeRoot(running))) === 0) return;
+    exitGame();
+  });
 
   /* =======================================================================
      🆕 2026-09-16 — THE MACHINE: a real C64 on the CAT computer's screen.
@@ -3779,8 +3802,13 @@
   btnReset.addEventListener("click", exitGame);
   /* Power Off, on the disk screen inside Fang Rock only: a browser tab cannot
      close itself, so outside the shell the button would do nothing. */
-  btnPower.hidden = !IN_SHELL;
-  btnPower.addEventListener("click", leaveArcade);
+  /* 🔄 2026-12-21 — AND IN A BROWSER TOO, his report: "there is no way to power down". It was
+     hidden there because "a browser tab cannot close itself", which is wrong for a window a script
+     opened (Nerva Beacon's route) and for a tab with nothing behind it. Outside Fang Rock it is
+     `leaveToBeacon`: close; else the page that linked here; else a line saying to close the tab. */
+  btnPower.hidden = false;
+  if (!IN_SHELL) btnPower.title = "Close this window";
+  btnPower.addEventListener("click", function () { if (IN_SHELL) leaveArcade(); else leaveToBeacon(); });
 
   /* Ask the cartridge to FLIP; it answers with what actually took. 🚨 Focus
      goes straight back to the frame - a mode switch that leaves the caret on

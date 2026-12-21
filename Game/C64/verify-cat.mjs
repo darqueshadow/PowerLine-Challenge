@@ -140,7 +140,7 @@ try {
     menu: getComputedStyle(document.getElementById("cat")).visibility,
     cad: !!document.getElementById("crate-plc"),
     power: document.getElementById("btn-power").hidden })`));
-  ok(plain.power, "outside Fang Rock there is no Power Off (a browser tab cannot close itself)");
+  ok(!plain.power, "outside Fang Rock there IS a Power Off too (2026-12-21, his \"no way to power down\")");
   ok(plain.inserted === null && !plain.lines.some((l) => /^> LOAD|^cartridge link|^cracked disks only/.test(l)),
      "no ?cart= : the drive stays empty and nothing loads");
   ok(!plain.curtain && plain.menu === "visible" && plain.cad,
@@ -724,8 +724,35 @@ try {
     eq(a.closes, 1, `${origin}: outside Fang Rock, Exit Game closes the window, back to Nerva Beacon`);
     ok(!a.playing && !a.curtain && a.menuShown && a.inserted === id,
        `${origin}: and where the browser refuses the close, it lands on the hub, disk still in the drive   [menu ${a.menuShown}, drive ${a.inserted}]`);
-    ok(a.lines.some((l) => /close this tab to go back to nerva beacon/i.test(l)),
+    ok(a.lines.some((l) => /close this tab/i.test(l)),
        `${origin}: saying to close the tab   [${a.lines.slice(-2).join(" / ")}]`);
+  }
+
+  /* 🆕 2026-12-21 — THE OTHER TWO WAYS OUT IN A BROWSER (his report after the 12-16 fix). */
+  {
+    /* Power Off on the plain hub: closes, and where refused says to close the tab */
+    const s = await linkOn(LINK_HUB(""), false, async (b) => {
+      await b.ev("document.getElementById('btn-power').click()");
+      await wait(1200);
+      return { closes: Number(await b.ev("window.__closes")), lines: JSON.parse(await b.ev("JSON.stringify(__cat.lines())")) };
+    });
+    eq(s.after.closes, 1, "outside Fang Rock, Power Off closes the window");
+    ok(s.after.lines.some((l) => /close this tab to power down/i.test(l)),
+       `and where the browser refuses, it says to close the tab   [${s.after.lines.slice(-2).join(" / ")}]`);
+    /* a cartridge that leaves by NAVIGATING its frame away (Pitstop's cassette eject goes to
+       ../../../index.html) leaves the ordinary way. Control first: a page INSIDE its own folder
+       is not a leave. */
+    const n = await linkOn(LINK_HUB("?cart=asteroid"), true, async (b) => {
+      await b.ev("(function(){var f=document.getElementById('play-frame');f.contentWindow.location.href=new URL('../../Asteroid%20Command/files/index.html?again=1', f.contentWindow.location.href).href})()");
+      await wait(2500);
+      const inside = { closes: Number(await b.ev("window.__closes")), playing: String(await b.ev("__cat.playing()")) };
+      await b.ev("(function(){var f=document.getElementById('play-frame');f.contentWindow.location.href=new URL('../../../index.html', f.contentWindow.location.href).href})()");
+      await wait(2500);
+      return { inside, closes: Number(await b.ev("window.__closes")) };
+    });
+    ok(n.after.inside.closes === 0 && n.after.inside.playing === "true",
+       `[control] the game moving to another page of its OWN folder is not a leave   [closes ${n.after.inside.closes}, playing ${n.after.inside.playing}]`);
+    eq(n.after.closes, 1, "a game that navigates out of its own folder (Pitstop's eject) closes the window");
   }
 
   /* 🚨 "HIDDEN FROM THE FIRST LOOK" ABOVE IS READ AFTER THE LOAD EVENT — by

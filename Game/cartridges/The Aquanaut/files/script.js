@@ -11602,6 +11602,12 @@ function quitGame() {
             if (document.exitFullscreen) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
         }
     } catch (e) {}
+    // 2026-12-21 (Andrew): inside the CAT hub's play overlay a frame cannot close the window,
+    // so POWER DOWN asks the hub to leave instead (`cat:exit`, the same way out as its Exit Game
+    // button): in a browser that closes the window back to Nerva Beacon, in Fang Rock the Arcade.
+    if (window.parent !== window) {
+        try { window.parent.postMessage({ type: 'cat:exit' }, '*'); return; } catch (e) {}
+    }
     try { window.close(); } catch (e) {}
     setTimeout(showPoweredDownScreen, 200);
 }
