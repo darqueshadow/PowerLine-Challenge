@@ -90,6 +90,12 @@ body.light #simBan{background:repeating-linear-gradient(135deg,#ffe9a8 0 12px,#f
 /* unit rows */
 .urow{display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:12px; border-bottom:1px solid var(--line)}
 .urow:last-child{border-bottom:0}
+/* full status colour rows, like desktop Morbius's unit queue (Andrew 12-22): fill = status fill, text = status font */
+.urow.full{background:var(--rf); color:var(--rt); border-bottom:2px solid rgba(0,0,0,.35)}
+.urow.full .ustat{background:transparent; border:1.5px solid var(--rt); color:var(--rt)}
+.urow.full .pcl{border-color:var(--rt); color:var(--rt); opacity:.85}
+.urow.full .sub, .urow.full .right{color:var(--rt); opacity:.85}
+.urow.full .right .prio{opacity:1}
 .urow .uid{font-weight:800; font-size:17px; width:58px}
 .urow .mid{flex:1; min-width:0}
 .urow .sub{color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -459,7 +465,7 @@ body.light .sweep{mix-blend-mode:multiply; opacity:.5}
    ===================================================================== */
 const D = window.MBDATA;
 const KEY = "morbius.mobile.v1";
-const APP_VER = "1.7"; /* bump on every release: phones compare it with version.json */
+const APP_VER = "1.8"; /* bump on every release: phones compare it with version.json */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const now = () => Date.now();
@@ -1413,7 +1419,8 @@ function renderUnits(){
     + '<div class="chips" style="margin-bottom:10px">'+[["all","All"],["free","Available"],["busy","On a call"],["out","Not available"]].map(([k, t]) => '<button class="chip'+(unitFilter===k?" on":"")+'" data-uf="'+k+'">'+t+'</button>').join("")+'</div>';
   h += '<div class="card">' + (list.length ? list.map(u => {
     const st = ustatus(u), b = baseBy(u.base), c = u.call && S.calls.find(x => x.id === u.call);
-    return '<button class="urow" data-unit="'+esc(u.id)+'"><span class="uid">'+esc(u.id)+'</span><div class="mid"><span class="ustat s-'+esc(st)+'"><i></i>'+esc(st)+'</span> <span class="pcl">'+esc(u.pcl)+'</span>'
+    const fc = ST_COL[st];
+    return '<button class="urow'+(fc ? ' full' : '')+'" data-unit="'+esc(u.id)+'"'+(fc ? ' style="--rf:'+fc[0]+';--rt:'+fc[1]+'"' : '')+'><span class="uid">'+esc(u.id)+'</span><div class="mid"><span class="ustat s-'+esc(st)+'"><i></i>'+esc(st)+'</span> <span class="pcl">'+esc(u.pcl)+'</span>'
       + '<div class="sub">'+(c ? esc(c.run+" · "+c.addr) : esc((D.STATUS_WHAT[st]||"")+(b ? " · "+b.abbr+" "+b.name : "")))+'</div></div>'
       + '<div class="right">'+(c ? priChip(c.pri) : "›")+'</div></button>';
   }).join("") : '<div class="empty">No units in this list.</div>') + '</div>';
