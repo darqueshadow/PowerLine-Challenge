@@ -287,7 +287,7 @@ label.f{display:block; font-size:12px; font-weight:700; color:var(--dim); margin
    in the unit's status colours: fill = status fill, text + outline = status font colour */
 #radio.st{background:transparent no-repeat center/100% 100%; color:var(--rt); border:0; box-shadow:none; filter:drop-shadow(0 8px 16px rgba(0,0,0,.5));
   padding:14px 16px 14px 20px; font:700 13px/1.25 "Comic Sans MS","Comic Neue","Segoe Print",sans-serif}
-#radio.st .ri{display:none}
+#radio.st .ri{font-size:22px}
 #radio.st .rt b{display:block; font-size:14px; text-transform:uppercase; letter-spacing:.02em}
 #radio.st .rt i{display:block; font-style:normal; font-size:10px; letter-spacing:.08em; opacity:.85; margin-top:2px}
 #radio.st::after{content:""; position:absolute; left:34px; bottom:-14px; width:16px; height:18px; background:var(--rt);
@@ -322,7 +322,7 @@ body.light .sweep{mix-blend-mode:multiply; opacity:.5}
  <h1>MORBIUS</h1><p>MOBILE · MANUAL MODE</p></div></div>
 <div id="ring"><span class="ph">☎</span><div class="t"><b id="ringT">Incoming call</b><small id="ringS"></small></div><button id="ringNo" aria-label="Let it go" style="background:transparent;color:#eafff1;padding:12px 8px">✕</button><button id="ringGo">Answer</button></div>
 <div id="party"></div>
-<div id="radio"><span class="ri">📻</span><span class="rt"></span><span class="rn"></span><button id="radioCopy">COPY</button></div>
+<div id="radio"><span class="ri">🚑</span><span class="rt"></span><span class="rn"></span><button id="radioCopy">COPY</button></div>
 <div id="app">
   <div id="top">
     <span style="color:var(--accent)"><svg class="lh" viewBox="0 0 26 30"><path d="M10 9h6l2 19H8z" fill="currentColor" opacity=".9"/><rect x="9" y="5" width="8" height="4" rx="1" fill="#ffd27a"/><path d="M13 1l5 4H8z" fill="currentColor"/><rect x="11" y="14" width="4" height="2" fill="var(--panel)"/><rect x="10.5" y="20" width="5" height="2" fill="var(--panel)"/></svg></span><div class="brand">MORBIUS<small>MOBILE · MANUAL MODE</small></div>
@@ -459,7 +459,7 @@ body.light .sweep{mix-blend-mode:multiply; opacity:.5}
    ===================================================================== */
 const D = window.MBDATA;
 const KEY = "morbius.mobile.v1";
-const APP_VER = "1.6"; /* bump on every release: phones compare it with version.json */
+const APP_VER = "1.7"; /* bump on every release: phones compare it with version.json */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const now = () => Date.now();
@@ -900,7 +900,7 @@ function gamePanel(){
     if(key === "way") tips.push('Crew is driving. Watch it on the <b>Map</b>.');
     if(key === "work") tips.push('Crew is working the call. It closes when they clear.');
     if(isDispSeat()){
-      if(g.radio.length) tips.unshift('📻 <b>Radio:</b> a crew is calling. Tap <b>COPY</b> at the top.');
+      if(g.radio.length) tips.unshift('🚑 <b>Radio:</b> a crew is calling. Tap <b>COPY</b> at the top.');
       if(c && c.units.length){ const owe = notifsOwed(c); if(owe.length) tips.push('Notify: <b>'+esc(owe.join(", "))+'</b> (open the call).'); }
       const un = uncovered(); if(un.length) tips.push('<span style="color:var(--red)">⚠ No free crew near <b>'+esc(un.map(z => TOWNS[z]).join(", "))+'</b>.</span> '+un.map(z => '<button class="link" data-cover="'+z+'">Cover '+esc(TOWNS[z])+'</button>').join(" "));
     }
