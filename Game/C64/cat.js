@@ -730,6 +730,7 @@
 
   function select(disk, keepFocus) {
     selected = disk;
+    if (window.C64Printer && disk) window.C64Printer.hide();   /* the artwork frame goes back to the game */
     btnInsert.disabled = !disk || disk === inserted;
     paintShotClick();
     /* on the real C64 a tape goes into a datasette, and the button says so */
@@ -1409,7 +1410,8 @@
       return true;
     }
     /* 🆕 2026-10-01 — the glass was clicked: that is outside the small prompt */
-    if (m.type === "cat:pointer") { playerActed = true; closePick(); return true; }
+    if (m.type === "cat:pointer") { playerActed = true; closePick(); if (window.C64Printer) window.C64Printer.small(); return true; }
+    if (m.type === "cat:print") { if (window.C64Printer) window.C64Printer.print(m); return true; }   /* 🆕 2026-12-24, printer.js */
     for (var i = 0; i < waiters.length; i++) {
       if (waiters[i].replies.indexOf(m.type) !== -1) {
         var w = waiters.splice(i, 1)[0];

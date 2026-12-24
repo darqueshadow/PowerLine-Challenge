@@ -912,6 +912,33 @@ html.cat-link #cat { visibility: hidden; }
 #cat.is-corner:not(.is-full) #drive-bay { display: contents; }
 #cat.is-corner:not(.is-full) #crate-lib { grid-area: lib; }
 #cat.is-corner:not(.is-full) #detail-shot { grid-area: shot; margin: 0; }
+/* ---- 🆕 2026-12-24 — THE PRINTER (his ask; printer.js) ----------------------
+   Over the Artwork frame, once something has printed. No art files: the paper is
+   a canvas, the rest is drawn here. is-big is the copy to read by. */
+#c64-printer { display: none; }
+#cat.is-corner:not(.is-full) #c64-printer:not([hidden]) {
+  display: flex; flex-direction: column;
+  grid-area: shot; z-index: 2; min-width: 0; min-height: 0; overflow: hidden;
+  border-radius: 4px; background: #1a1622;
+}
+.c64-printer__paper { flex: 1 1 0; min-height: 0; margin: 0 4%; overflow: hidden; cursor: zoom-in; }
+.c64-printer__paper canvas { display: block; width: 100%; height: 100%; }
+.c64-printer__roller {
+  position: relative; flex: 0 0 auto; height: 9px; margin: 0 1.5%; border-radius: 3px;
+  background: linear-gradient(#3b3c42, #17171b 60%, #0d0d10);
+}
+.c64-printer__roller i { position: absolute; left: 6%; top: -2px; width: 5%; height: 9px; border-radius: 2px; background: linear-gradient(#8d8a84, #4c4a48); }
+.c64-printer__body { flex: 0 0 auto; padding: 7px 3% 8px; background: linear-gradient(#f6e6c2, #ecd9b0 70%, #cdbb93); border-top: 1px solid #fff3d6; }
+.c64-printer__plate { display: flex; align-items: center; gap: 8px; padding: 4px 9px; border-radius: 3px; background: #625041; color: #fdf6de; font-size: 12px; letter-spacing: .04em; }
+.c64-printer__plate b { margin-right: auto; }
+.c64-printer__tear { font: inherit; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: #2c241c; background: #b9a894; border: 0; border-radius: 3px; padding: 3px 8px; cursor: pointer; }
+.c64-printer__tear:hover { background: #d3c3ae; }
+.c64-printer__light { width: 8px; height: 5px; border-radius: 1px; background: #48e07a; box-shadow: 0 0 5px #48e07a; }
+#cat.is-corner:not(.is-full) #c64-printer.is-big:not([hidden]) {
+  position: fixed; z-index: 40; left: 14px; bottom: 14px; width: min(760px, 62vw); height: min(86vh, 900px);
+  box-shadow: 0 14px 50px rgba(0, 0, 0, .75);
+}
+#c64-printer.is-big .c64-printer__paper { cursor: zoom-out; }
 #cat.is-corner:not(.is-full) #crates > #btn-insert { grid-area: ins; }
 #cat.is-corner:not(.is-full) #crates > #btn-eject { grid-area: ej; }
 #cat.is-corner:not(.is-full) #side-swap { grid-area: swap; }

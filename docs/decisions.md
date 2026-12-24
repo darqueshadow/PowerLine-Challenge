@@ -1201,3 +1201,22 @@ What the root CLAUDE.md "Parked work" section carried, now settled (git log has 
 **Solved:** Every Egg Timer commit from `5267498` to `4a56ec2` is live on Pages (pushed 2026-10-06, `fabec48..4a56ec2`, deploy green): the bag, hospital reset, Patient Refused bubble, Time Warp red, HUD Mom face, E60 pinball plate, VF switch, AD note, items A-K, D2 slime and the live-placement fix `06cc26f`.
 **Approach:** Andrew picked "through `4a56ec2`" over all of main. The prefix push carried four other-session commits that sat underneath (PLC `28ca78d`, root `67be0a6`, `ccedaba`, `cee0880`) with his OK. The C64 corner's commits above stayed local.
 **If you touch this again:** Still held for Andrew, not part of this: the How To Play caption bubble, E61 Part 3 (where the types reference goes) and Part 4. Owed: the E53/E56 playtests and the hand tests in Egg Timer's CLAUDE.md. Next free ruling number: E62.
+
+## Built 2026-12-24 — a typed PRINT also comes out on a printer beside the C64's screen
+
+**Solved:** Andrew: "if a print command is typed, can it be printed out both on screen, and on the printer?"
+They chose the real C64 page. What a typed PRINT, ?, LIST or RUN writes on the screen is also printed on an
+MPS 801 that sits over the Artwork frame until Tear off is pressed or a game is picked.
+
+**Approach:** `emulator/emu.js` ("THE PRINTER") only READS the C64's memory, so no game can notice it. Every
+frame it checks for a BASIC prompt ($CC, $D6, and the vectors still the ROM's own), keeps the entered line, and
+follows the screen until READY. The rows go to `printer.js` as screen codes, with the letters from the core's own ROM.
+
+**If you touch this again:**
+- A scroll lasts about a frame and a half, so most looks land inside one. $D1/$D2 is the row being moved; that
+  sweep is what counts scrolls. Matching by text failed (torn rows, and "same line for ever" programs).
+- Keep it on requestAnimationFrame. A slower timer misses scrolls.
+- RUN prints only with no disk or tape in, and nothing the hub's own buttons type is printed.
+- Known limit: a program that clears the screen can lose the last 3 rows it wrote just before clearing.
+- The screen hunt now tries last time's address first (`cat:screenat`), checked against the banner and vectors.
+- Typing tests in a headless browser: leave its audio off, or the page falls further and further behind.

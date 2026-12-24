@@ -1323,12 +1323,24 @@
   var HUNT_SLICE = 2 << 20;     /* 2 MB of heap per slice */
   var HUNT_EVERY = 100;         /* ms between slices */
   var hunt = { on: false, held: false, pos: 0, seen: {}, passes: 0, slices: 0, worstMs: 0, timer: 0 };
+  /* 🆕 2026-12-24 — THE FIRST LOOK IS WHERE IT WAS LAST TIME. The same build puts the
+     C64's RAM at the same place, and a whole pass takes 7-14 s, during which the
+     printer would miss what is typed. Both landmarks must be there, the banner AND
+     the vectors, or this says nothing and the hunt goes on as ever. */
+  function whereLastTime(H) {
+    var at = -1, k;
+    try { at = Number(localStorage.getItem("cat:screenat") || -1); } catch (e) { return -1; }
+    if (!(at >= 0x400) || at + 1000 > H.length || !ownVectors(H, at - 0x400)) return -1;
+    for (k = 0; k < BANNER_CODES.length; k++) if (H[at + BANNER_AT + k] !== BANNER_CODES[k]) return -1;
+    return at;
+  }
   function huntSlice() {
     hunt.timer = 0;
     if (screenAt >= 0 || hunt.held) { hunt.on = false; return; }
     var H = heap();
     if (H) {
       var t0 = performance.now();
+      if (hunt.pos === 0) { var was = whereLastTime(H); if (was >= 0) { screenAt = was; hunt.on = false; return; } }
       screenCandidates(H, hunt.pos, hunt.pos + HUNT_SLICE, hunt.seen);
       hunt.pos += HUNT_SLICE;
       hunt.slices++;
@@ -1338,7 +1350,7 @@
         hunt.passes++;
         hunt.pos = 0;
         hunt.seen = {};
-        if (found.length === 1) { screenAt = Number(found[0]); hunt.on = false; return; }
+        if (found.length === 1) { screenAt = Number(found[0]); hunt.on = false; try { localStorage.setItem("cat:screenat", String(screenAt)); } catch (e) { /* fine */ } return; }
       }
     }
     hunt.timer = setTimeout(huntSlice, HUNT_EVERY);
@@ -1415,6 +1427,136 @@
     var want = MEDIA_TAPE.test(t) ? "tape" : MEDIA_DISK.test(t) ? "disk" : "";
     if (want !== mediaWant) { mediaWant = want; toHub({ type: "cat:wantmedia", want: want }); }
   }
+  /* =======================================================================
+     🆕 2026-12-24 — THE PRINTER (Andrew: "if a print command is typed, can it be
+     printed out both on screen, and on the printer?").
+     A real C64 needs OPEN4,4 and PRINT#4 for that. Here, what a typed command
+     writes on the SCREEN goes to the hub's printer as well.
+     ⭐ IT ONLY READS. Nothing in the machine is hooked or changed, so no game can
+     notice it. The screen is copied when a line is entered and followed, scroll by
+     scroll, until READY. comes back; the rows in between are the output.
+       · WHICH COMMANDS: a direct line that has PRINT or ? in it, or starts with
+         LIST; and RUN, but only with nothing in the drive or the datasette, i.e. a
+         program typed here. A game never prints. Nor does anything the hub's own
+         buttons typed (hubTyped).
+       · AT A BASIC PROMPT is read from the KERNAL's own cells: $CC is 0 while the
+         cursor waits for a key, $D6 is its row, $D9.. says which rows are the
+         second half of a long line. The vectors at $0300/$0314 must still be the
+         machine's own; a game that has taken them over is left alone.
+       · The rows go over as SCREEN CODES, with the character set out of the core's
+         own ROM, so the paper shows exactly what the screen did.
+     ⚠️ A program that clears or repositions the screen prints what was on it at the
+     time. */
+  var paper = { pre: null, job: null, font: null, sent: false };
+  var hubTyped = { text: "", at: 0 };
+  function ownVectors(H, ram) {
+    var k;
+    for (k = 0; k < VEC_300.length; k++) if (H[ram + 0x300 + k] !== VEC_300[k]) return false;
+    for (k = 0; k < VEC_314.length; k++) if (H[ram + 0x314 + k] !== VEC_314[k]) return false;
+    return true;
+  }
+  function blankRow(g, row) {
+    for (var c = row * 40, e = c + 40; c < e; c++) if ((g[c] & 127) !== 32) return false;
+    return true;
+  }
+  /* follow the screen into job.rows, a transcript that never scrolls.
+     A scroll takes the C64 about a frame and a half, so most looks at a busy screen land in the
+     middle of one. The ROM keeps the row it is filling in $D1/$D2 (sweeping 0 to 24) and holds
+     $D6 at 22 to 24 meanwhile, well below that row, so each look knows how far the scroll has got: rows above that
+     are moved already, rows from there on are still one lower. And because a scroll is LONGER
+     than a frame and we look every frame, a new sweep is never missed; that is what counts the
+     rows of a program printing the same line for ever, where the text alone could not. */
+  function followPaper(job, H, ram) {
+    var cur = H[ram + 0xD6], at = ((H[ram + 0xD1] | (H[ram + 0xD2] << 8)) - 0x400) / 40;
+    var g = H.slice(screenAt, screenAt + 1000), i, from;
+    var moving = cur >= 22 && cur <= 24 && at === Math.floor(at) && at >= 0 && (at < cur - 1 || (at > cur && at < 25));
+    if (moving) {
+      if (job.at < 0 || at < job.at) job.base++;
+      job.at = at;
+      cur = 24;
+    } else {
+      job.at = -1;
+      /* the screen was cleared, or the cursor sent home: carry on below what is there.
+         (Until something is out, the cursor may still be on the command itself.) */
+      if (job.base + cur < (job.sent > job.after ? job.sent : job.top)) job.base = job.rows.length;
+    }
+    for (i = 0; i <= cur; i++) {
+      from = moving && i >= at ? i + 1 : i;
+      job.rows[job.base + i] = from > 24 ? new Uint8Array(40).fill(32) : g.slice(from * 40, from * 40 + 40);
+    }
+    job.rows.length = job.base + cur + 1;
+  }
+  /* send what is finished; `hold` rows stay back, because they may turn out to be READY. */
+  function sendPaper(job, upTo) {
+    if (!job.prints || upTo <= job.sent) return;
+    var out = job.rows.slice(job.sent, upTo);
+    job.sent = upTo;
+    if (!job.begun) { while (out.length && blankRow(out[0], 0)) out.shift(); if (!out.length) return; job.begun = true; }
+    var msg = { type: "cat:print", rows: out };
+    if (!paper.sent) { paper.sent = true; msg.font = romFont(); }
+    toHub(msg);
+  }
+  /* the C64's own letters, out of the core's character ROM ("@" and "A" side by side) */
+  function romFont() {
+    var H = heap(), sig = [0x3C, 0x66, 0x6E, 0x6E, 0x60, 0x62, 0x3C, 0, 0x18, 0x3C, 0x66, 0x7E, 0x66, 0x66, 0x66, 0], p, k;
+    for (p = H.indexOf(sig[0]); p !== -1; p = H.indexOf(sig[0], p + 1)) {
+      for (k = 1; k < sig.length && H[p + k] === sig[k]; k++);
+      if (k === sig.length) return H.slice(p, p + 2048);
+    }
+    return null;
+  }
+  function commandText(g, row, rows) {
+    var t = "", i;
+    for (i = 0; i < rows; i++) t += rowText(g, 0, row + i);
+    return t.trim();
+  }
+  function readPaper() {
+    var H = heap();
+    if (!H || screenAt < 0 || paused) return;
+    var ram = screenAt - 0x400;
+    if (!ownVectors(H, ram)) { paper.pre = paper.job = null; return; }
+    var idle = H[ram + 0xCC] === 0, cur = H[ram + 0xD6];
+    if (cur > 24) return;
+    /* the usual case, nothing typed and nothing running: look no further */
+    if (idle && !paper.pre && !paper.job && blankRow(H.subarray(screenAt, screenAt + 1000), cur)) return;
+    var g = H.slice(screenAt, screenAt + 1000), top = cur, len, pre = paper.pre, job = paper.job;
+    if (idle) {
+      while (top > 0 && !(H[ram + 0xD9 + top] & 128)) top--;
+      if (blankRow(g, cur) && top === cur) {
+        /* the prompt is back: READY. right above means the line was a command */
+        var done = cur > 0 && rowText(g, 0, cur - 1).trim() === "READY.";
+        if (done && !job && pre) job = startPaper(pre, g);
+        if (done && job) {
+          followPaper(job, H, ram);
+          var end = job.rows.length - 2;
+          while (end > job.sent && blankRow(job.rows[end - 1], 0)) end--;
+          sendPaper(job, end);
+        }
+        paper.pre = paper.job = null;
+        return;
+      }
+      len = cur < 24 && !(H[ram + 0xD9 + cur + 1] & 128) ? cur + 2 - top : cur + 1 - top;
+      if (!job || !job.begun) { paper.job = null; paper.pre = { grid: g, row: top, rows: len }; }
+      return;
+    }
+    if (!job && pre) job = paper.job = startPaper(pre, g);
+    if (job) { followPaper(job, H, ram); sendPaper(job, job.rows.length - 3); }
+  }
+  function startPaper(pre, g) {
+    /* the last letters and RETURN can fall between two looks: the line as it stands now is the fuller one */
+    var t = commandText(pre.grid, pre.row, pre.rows), now = commandText(g, pre.row, pre.rows);
+    if (now.indexOf(t) === 0) t = now;
+    var after = pre.row + pre.rows, i, rows = [];
+    for (i = 0; i < after; i++) rows.push(pre.grid.slice(i * 40, i * 40 + 40));
+    var own = !(hubTyped.text && t === hubTyped.text && Date.now() - hubTyped.at < 15000);
+    return { base: 0, at: -1, rows: rows, top: pre.row, after: after, sent: after, begun: false, text: t,
+      prints: own && !/^\d/.test(t) && (/PRINT|\?/.test(t) || /^LIST/.test(t) || (/^RUN/.test(t) && !machine.medium)) };
+  }
+  function watchPaper() {
+    requestAnimationFrame(watchPaper);
+    try { readPaper(); } catch (e) { paper.pre = paper.job = null; }
+  }
+
   function watchDrive() {
     stuck.timer = setTimeout(watchDrive, 250);
     watchTape();
@@ -1584,6 +1726,7 @@
 
   function typeText(text) {
     var s = String(text).toUpperCase();
+    if (s.trim()) hubTyped = { text: s.trim(), at: Date.now() };   /* the printer leaves the hub's own typing alone */
     for (var i = 0; i < s.length; i++) {
       if (!keyFor(s[i])) return Promise.reject(new Error("no key types " + JSON.stringify(s[i])));
     }
@@ -1991,6 +2134,7 @@
       machine.started = true;
       locateScreenAtBoot();
       watchDrive();
+      watchPaper();
       settle();
       startedResolve();
       toHub({ type: "cat:machine", state: "ready" });
