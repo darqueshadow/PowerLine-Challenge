@@ -18,6 +18,11 @@
 (function () {
   "use strict";
   var COLS = 40, MARGIN = 20, W = COLS * 8 + MARGIN * 2, PITCH = 10;   /* in dots */
+  /* Andrew, 2026-12-24, after seeing it on the page: no printer paper beside the C64 ("other than what is already
+     showing for the game list"), "show it only when going back to the habitat". So the page draws nothing and only
+     keeps what was printed, for the Habitat's desk printer. true puts the printer back over the Artwork frame. */
+  var ON_PAGE = false;
+  var STORE = "c64:printout", KEEP_LINES = 200;
   var KEEP = 500;                       /* rows of paper, and rows waiting */
   var host = null, cv, ctx, head, tear;
   var rows = [], queue = [], font = null, line = null, raf = 0, last = 0, back = 0, k = 2;
@@ -108,17 +113,27 @@
   /* the large copy goes back in its place (cat.js calls this when the C64's screen is clicked) */
   function small() { if (host && host.classList.contains("is-big")) { host.classList.remove("is-big"); back = 0; fit(); } }
 
+  function plain(row) { var t = ""; for (var c = 0; c < COLS; c++) { var v = row[c] & 127; t += v === 0 ? "@" : v < 27 ? String.fromCharCode(v + 64) : v < 64 ? String.fromCharCode(v) : "#"; } return t.replace(/ +$/, ""); }
+  /* what was printed, as plain lines, newest last. It outlives the page, because the Habitat reads it afterwards. */
+  function kept() { try { var k = JSON.parse(localStorage.getItem(STORE) || "null"); return k && Array.isArray(k.lines) ? k.lines : []; } catch (e) { return []; } }
+  function keep(more) {
+    var lines = kept().concat(more.filter(function (r) { return r && r.length === COLS; }).map(plain)).slice(-KEEP_LINES);
+    try { localStorage.setItem(STORE, JSON.stringify({ at: Date.now(), lines: lines })); } catch (e) { /* nothing kept, nothing broken */ }
+  }
+
   window.C64Printer = {
     /* { rows: [Uint8Array(40) of screen codes], font: the character ROM, the first time } */
     print: function (m) {
       if (m.font && m.font.length >= 1024) font = m.font;
-      if (!Array.isArray(m.rows) || !show()) return;
+      if (!Array.isArray(m.rows)) return;
+      keep(m.rows);
+      if (!ON_PAGE || !show()) return;
       m.rows.forEach(function (r) { if (r && r.length === COLS && queue.length < KEEP) queue.push(r); });
       if (!raf) raf = requestAnimationFrame(step);
     },
     hide: hide,
     small: small,
     state: function () { return { shown: !!host && !host.hidden, big: !!host && host.classList.contains("is-big"), rows: rows.length, waiting: queue.length + (line ? 1 : 0), rom: !!font, back: back,
-      text: rows.map(function (row) { var t = ""; for (var c = 0; c < COLS; c++) { var v = row[c] & 127; t += v === 0 ? "@" : v < 27 ? String.fromCharCode(v + 64) : v < 64 ? String.fromCharCode(v) : "#"; } return t.replace(/ +$/, ""); }) }; }
+      text: rows.map(plain), kept: kept() }; }
   };
 })();

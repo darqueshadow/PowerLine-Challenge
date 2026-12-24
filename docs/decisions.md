@@ -1212,6 +1212,11 @@ MPS 801 that sits over the Artwork frame until Tear off is pressed or a game is 
 frame it checks for a BASIC prompt ($CC, $D6, and the vectors still the ROM's own), keeps the entered line, and
 follows the screen until READY. The rows go to `printer.js` as screen codes, with the letters from the core's own ROM.
 
+**Changed the same day:** Andrew, once it was live: do not show the printer paper on the page, "other than what is
+already showing for the game list", and "show it only when going back to the habitat". `ON_PAGE` in `printer.js` is
+false: nothing is drawn, and the last 200 lines are kept in localStorage `c64:printout` for the Habitat's desk
+printer. Getting them across to Nerva Beacon is not built yet; Andrew wants no Fang Rock change for it if possible.
+
 **If you touch this again:**
 - A scroll lasts about a frame and a half, so most looks land inside one. $D1/$D2 is the row being moved; that
   sweep is what counts scrolls. Matching by text failed (torn rows, and "same line for ever" programs).
