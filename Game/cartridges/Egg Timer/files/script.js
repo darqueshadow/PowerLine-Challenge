@@ -160,6 +160,8 @@
   function gameOver() {
     var s = app.game.snapshot();
     $("#over-score").textContent = s.score;
+    // The hub passes the final score to Nerva Beacon, which pays Star Pusher coins for it (cat.js, "cat:score")
+    if (!ET.devmode.on) try { window.parent.postMessage({ type: 'cat:score', score: s.score }, '*'); } catch (e) {}
     $("#over-wave").textContent = s.wave;
     var byWave = s.stats.skippedByWave;
     $("#over-skipped").textContent = "SKIPPED SPAWNS  " + Object.keys(byWave).map(function (w) {

@@ -3430,6 +3430,16 @@
 
     if (m.type === "cat:exit") { exitGame(); return; }
 
+    /* 2026-12-24 — a finished PLC game's score, passed on to the Nerva Beacon window that opened this one: it pays
+       Star Pusher coins for it. The run id is made here, one per game over, so Nerva Beacon can pay each only once.
+       Sent only when a cabinet link started the game and the page that opened this window is still there. */
+    if (m.type === "cat:score") {
+      if (fromMachine || !LINKED || e.source !== frame.contentWindow || !window.opener || !(m.score >= 0)) return;
+      try { window.opener.postMessage({ type: "plc:score", game: LINKED.id, score: Math.floor(m.score),
+        run: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }, "*"); } catch (err) {}
+      return;
+    }
+
     /* INPUT MODE. 🚨 The cartridge is the only thing that knows which mode is
        really live - EmulatorJS owns the setting - so the hub PAINTS this and
        never sets it. The button asks for a flip and waits to be told what

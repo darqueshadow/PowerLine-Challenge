@@ -7365,6 +7365,8 @@ function gameOver() {
     state.strikeDebris = [];    // a chunk still falling never lands after the final score
     clearTimeout(state.timers.gameOverDelay);
     DOM.finalScore.textContent = state.score;
+    // The hub passes the final score to Nerva Beacon, which pays Star Pusher coins for it (cat.js, "cat:score")
+    if (!CONFIG.isHolodeck && !CONFIG.isBeta) try { window.parent.postMessage({ type: 'cat:score', score: state.score }, '*'); } catch (e) {}
 
     // Check if the player's score qualifies for the top 10
     const isTop10 = scoreMakesBoard(state.score);
