@@ -223,13 +223,20 @@
     }
   }
 
+  /* 🆕 2026-12-24 — A GAME PICKED OFF THE HABITAT'S C64 DESK IS A TOKEN TOO, and `game` is a RESERVED PREFIX like
+     `book`: "game" + the title in letters (library.js linkToken). It brings the real C64 with it, as `cracked` does,
+     and once the disks are listed AND the machine is up the game goes in and loads by itself (tryGameLink), exactly
+     as a double-click on it would. 🚫 So no cartridge may be given an id starting with "game". */
+  var GAME_PREFIX = "game";
+  var GAME_LINK = LINK !== null && CART_ID.test(LINK) && LINK.indexOf(GAME_PREFIX) === 0 ? LINK : null;
+
   var LINKED = null;
-  if (LINK !== "cracked" && !BOOK_LINK && CART_ID.test(LINK || "")) {
+  if (LINK !== "cracked" && !BOOK_LINK && !GAME_LINK && CART_ID.test(LINK || "")) {
     visibleDisks().forEach(function (d) { if (!LINKED && d.id === LINK) LINKED = d; });
   }
   /* A book token is a CORNER token — the shelf it came from is in the corner —
      so it brings the real C64 with it, just as `cracked` does. */
-  var CRACKED_ONLY = LINK === "cracked" || IN_SHELL || !!BOOK_LINK;
+  var CRACKED_ONLY = LINK === "cracked" || IN_SHELL || !!BOOK_LINK || !!GAME_LINK;
   if (CRACKED_ONLY) {
     DISKS = DISKS.filter(function (d) { return d.runner === "emulator"; });
     var cratePlc = document.getElementById("crate-plc");
@@ -1376,7 +1383,7 @@
       return true;
     }
     if (m.type === "cat:machine") {
-      if (m.state === "ready") { firstOpenKeys(); loadHint(true); }
+      if (m.state === "ready") { firstOpenKeys(); loadHint(true); gameLink.up = true; tryGameLink(); }
       return true;
     }
     /* 🆕 2026-12-07 — a key typed on the glass (emu.js): the shimmer has done its job */
@@ -3865,7 +3872,25 @@
      first paint and there is no window in which a player could start something
      else first. The ids live in disks.js; renaming one breaks that cabinet.
      ===================================================================== */
-  var linkState = "none";   /* for the rig: none | launched | cracked | not found */
+  var linkState = "none";   /* for the rig: none | launched | cracked | game waiting | game | not found */
+
+  /* a game picked in the Habitat (GAME_LINK, near the top). It waits for two things, in either order: the disk list
+     (`res`) and the machine (`up`). It happens once: a later Reset or a re-scan never loads it again.
+     🚨 Two titles that spell the same token open NOTHING, and so does a title that is no longer in roms/: the same
+     rule as every other link, a wrong game must never look like success. */
+  var gameLink = { up: false, res: null, done: false };
+  function tryGameLink() {
+    if (!GAME_LINK || gameLink.done || !gameLink.res) return;
+    var hits = gameLink.res.state !== "present" ? [] : DISKS.filter(function (d) { return d.library && window.CAT_LIBRARY.linkToken(d.id) === GAME_LINK; });
+    if (hits.length === 1 && !gameLink.up) return;
+    gameLink.done = true;
+    if (hits.length === 1) { linkState = "game"; insertAndLoad(hits[0]); return; }
+    linkState = "not found";
+    blank();
+    if (gameLink.res.state === "unlistable") write("games load in fang rock only.", "dim");
+    else write(hits.length ? "more than one game answers to that name" : "that game is not in the disk folder", "err");
+    ready();
+  }
 
   function followLink(token) {
     if (!LINKED) liftCurtain();   /* the curtain stays up for a launch and nothing else */
@@ -3890,6 +3915,7 @@
     }
 
     if (token === "cracked") return "cracked";
+    if (GAME_LINK) return "game waiting";
     var disk = LINKED;
     if (!disk) {
       blank();
@@ -3944,7 +3970,7 @@
        or absent disk folder look like a hub that failed to start. The disks
        arrive in the box a moment later, which is exactly what a real machine
        reading a drive looks like. */
-    loadLibrary().catch(function (err) {
+    loadLibrary().then(function (res) { gameLink.res = res || { state: "unlistable" }; tryGameLink(); }).catch(function (err) {
       /* scan() is documented never to reject, so reaching here means a fault
          in the hub rather than in the folder. Say which, rather than leaving
          a silent empty box that looks like an empty library. */

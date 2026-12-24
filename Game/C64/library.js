@@ -150,6 +150,16 @@
     });
   }
 
+  /* 🆕 2026-12-24 — A GAME'S LINK TOKEN (Andrew: pick a disk or a cassette off the Habitat's C64 desk, "If either is
+     selected, and inserted, that should load the game"). `?cart=` takes letters only, so the token is "game" plus the
+     title's letters, with digits spelled out: "Pitstop II" is gamepitstopii, "Boulder Dash 1" is gameboulderdashone.
+     The desk's own list of titles is made by running THIS file over roms/ (NB's tools/make-c64-labels.mjs), so the
+     two cannot disagree. */
+  var DIGITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  function linkToken(id) {
+    return "game" + String(id).replace(/^lib-/, "").replace(/[0-9]/g, function (d) { return DIGITS[d]; }).replace(/[^a-z]/g, "");
+  }
+
   function baseName(file) { return String(file).replace(EXT, ""); }
 
   /* -----------------------------------------------------------------------
@@ -452,6 +462,7 @@
     /* Pure helpers, exposed so the rig can test grouping, truncation and
        ordering against fixtures — without a server, and without one real disk
        image existing anywhere. 🚫 Nothing here touches the DOM or network. */
+    linkToken: linkToken,
     _parse: {
       splitSide: splitSide,
       c64Name: c64Name,
