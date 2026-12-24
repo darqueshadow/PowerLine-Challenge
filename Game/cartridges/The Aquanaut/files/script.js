@@ -11803,6 +11803,8 @@ function gameOver(reason) {
     state.gameOverPending = false;
     clearTimeout(state.timers.gameOverDelay);
     DOM.finalScore.textContent = state.score;
+    // The hub passes the final score to Nerva Beacon, which pays Star Pusher coins for it (cat.js, "cat:score")
+    if (!CONFIG.isHolodeck && !CONFIG.isBeta) try { window.parent.postMessage({ type: 'cat:score', score: state.score }, '*'); } catch (e) {}
 
     const death = DEATH_SCREENS[reason] || DEATH_SCREENS.default;
     const titleEl = document.getElementById('game-over-title');
