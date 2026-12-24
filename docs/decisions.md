@@ -1201,3 +1201,18 @@ What the root CLAUDE.md "Parked work" section carried, now settled (git log has 
 **Solved:** Every Egg Timer commit from `5267498` to `4a56ec2` is live on Pages (pushed 2026-10-06, `fabec48..4a56ec2`, deploy green): the bag, hospital reset, Patient Refused bubble, Time Warp red, HUD Mom face, E60 pinball plate, VF switch, AD note, items A-K, D2 slime and the live-placement fix `06cc26f`.
 **Approach:** Andrew picked "through `4a56ec2`" over all of main. The prefix push carried four other-session commits that sat underneath (PLC `28ca78d`, root `67be0a6`, `ccedaba`, `cee0880`) with his OK. The C64 corner's commits above stayed local.
 **If you touch this again:** Still held for Andrew, not part of this: the How To Play caption bubble, E61 Part 3 (where the types reference goes) and Part 4. Owed: the E53/E56 playtests and the hand tests in Egg Timer's CLAUDE.md. Next free ruling number: E62.
+
+## Built 2026-12-18 — the C64 corner: a swap keeps the disk's saves
+
+The parked "Swap loses disk saves (a fresh image each time)". **Cause:** `emu.js` `putIn()` fetched the side's
+original file from `roms/` on every insert and swap and wrote it over a slot, so a game that saved to Side A,
+asked for Side B, then asked for Side A back got the untouched image (`?FILE NOT FOUND`).
+**Fix:** each slot remembers which image URL is in it (`machine.inSlot`); before a slot is written over, or an
+image goes in again, the bytes the drive left there are copied out (`machine.kept`, by URL) and used instead of
+a download. Eject and re-insert keeps the saves too, like a real disk.
+**Measured** on vice_x64sc 4.2.3 in headless Chromium, the machine page driven by its own `cat:` messages:
+`SAVE"HELLO",8` on Side A, swap to B, swap back, `LOAD"HELLO",8` reaches READY. (before the fix:
+`?FILE NOT FOUND`); after Eject and re-insert it still loads; `[control]` Side B does not have it.
+**Limits:** only while the page lives. Nothing is written to `roms/` (his own files) or browser storage;
+reload or leave the corner and every disk is its original file again. verify-c64.mjs was not run here (it needs
+the Fang Rock shell); §I and §J should be re-run on his machine before this goes live.

@@ -1077,7 +1077,8 @@
   /* ---- the machine's state, and the one queue every command goes through.
      ⭐ One queue so an Insert and the Load that follows it can never interleave:
      the Load waits for the disk to be in, then for the drive to settle. */
-  var machine = { started: false, failed: null, slot: 0, medium: null, sides: [], side: 0, settleAt: 0 };
+  var machine = { started: false, failed: null, slot: 0, medium: null, sides: [], side: 0, settleAt: 0,
+                  inSlot: {}, kept: {} };   /* 🆕 2026-12-18: what each slot holds, and what the drive wrote (see putIn) */
   var startedResolve;
   var startedOnce = new Promise(function (r) { startedResolve = r; });
   var queue = Promise.resolve();
@@ -1521,14 +1522,46 @@
     });
   }
 
-  function putIn(url, medium) {
+  /* 🆕 2026-12-18 — A DISK KEEPS WHAT THE GAME WROTE TO IT, for as long as the
+     machine is on. putIn() used to fetch the side's ORIGINAL image every time,
+     so a game that saved to Side A, asked for Side B, and then asked for Side A
+     back got the untouched file from roms/: the save was gone (?FILE NOT FOUND).
+     📌 MEASURED on the real core: a SAVE"HELLO",8 is in disk-a.d64's directory
+     in the core's filesystem as soon as the machine is back at READY., and it is
+     still there after the swap to Side B. Nothing else overwrote it; the next
+     putIn() into that slot did.
+     So a slot remembers which image is in it (machine.inSlot), and before that
+     slot is written over, or that image goes in again, the bytes the drive left
+     there are copied out (machine.kept, by image URL) and used instead of a fresh
+     download. A disk taken out and put back in keeps its saves too, as a real
+     one would.
+     ⚠️ ONLY WHILE THIS PAGE LIVES. Nothing is written back to roms/ and nothing
+     is stored in the browser: reload the corner, or leave it, and every disk is
+     its original file again. 🚫 Do not write to roms/ from here: those are
+     Andrew's own images. */
+  function keepSlot(i) {
+    var url = machine.inSlot[i];
+    if (!url) return;
+    try { machine.kept[url] = new Uint8Array(gm().FS.readFile("/" + SLOTS[i])); }
+    catch (e) { /* nothing readable there: the original will be fetched */ }
+  }
+  function imageFor(url) {
+    for (var i = 1; i < SLOTS.length; i++) if (machine.inSlot[i] === url) keepSlot(i);
+    if (machine.kept[url]) return Promise.resolve(machine.kept[url]);
     return fetch(url)
       .then(function (r) { if (!r.ok) throw new Error("the image did not load (HTTP " + r.status + ")"); return r.arrayBuffer(); })
-      .then(function (buf) {
+      .then(function (buf) { return new Uint8Array(buf); });
+  }
+  function putIn(url, medium) {
+    return imageFor(url)
+      .then(function (bytes) {
         var g = gm(), pair = SLOT_PAIR[medium];
         var idx = machine.slot === pair[0] ? pair[1] : pair[0];
         setTraps(medium === "tape");
-        g.FS.writeFile("/" + SLOTS[idx], new Uint8Array(buf));
+        keepSlot(idx);
+        g.FS.writeFile("/" + SLOTS[idx], new Uint8Array(bytes));
+        for (var i = 1; i < SLOTS.length; i++) if (machine.inSlot[i] === url) machine.inSlot[i] = null;
+        machine.inSlot[idx] = url;
         g.setCurrentDisk(idx);
         machine.slot = idx;
         machine.medium = medium;
