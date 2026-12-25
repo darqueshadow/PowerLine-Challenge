@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>C64 printout</title>
+<!-- 2026-12-25: hands what was typed with PRINT on the C64 (printer.js keeps it, "c64:printout") to the Habitat's desk
+     printer. Nerva Beacon opens this unseen, in a frame; Fang Rock runs the C64 in a window of its own, so the two cannot
+     talk directly. A framed page has an empty store of its own until it asks for the real one: requestStorageAccess.
+     It answers inside Fang Rock only. On the public site it says nothing, so no other site can read a printout. -->
+<script>
+(function () {
+  if (location.protocol !== "arcade:" || window.parent === window) return;
+  function say(store) {
+    var k = null;
+    try { k = JSON.parse(store.getItem("c64:printout") || "null"); } catch (e) { /* nothing to show */ }
+    window.parent.postMessage({ type: "c64:printout", at: k && k.at || 0, lines: k && Array.isArray(k.lines) ? k.lines : [] }, "*");
+  }
+  if (!document.requestStorageAccess) { say(localStorage); return; }
+  document.requestStorageAccess({ localStorage: true }).then(function (h) { say(h && h.localStorage || localStorage); }, function () { say(localStorage); });
+})();
+</script>
