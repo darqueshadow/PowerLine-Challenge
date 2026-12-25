@@ -1215,6 +1215,54 @@
     paintPause();
   }
 
+  /* 🆕 2026-12-25 — WHAT WAS TYPED SURVIVES THE NEXT BOOK. A book picked in the
+     Habitat while this window is already open arrives as a NAVIGATION, which
+     restarts the C64 and lost the program the last book had the person type in.
+     So as the page goes, the whole machine is put by, and a BOOK link that
+     arrives in the same window gets it back. emu.js waits for the new C64 to be
+     up before it writes the old one over it.
+     - Only once something was typed, and never with a disk or tape in: the new
+       page's drive is empty, and the machine would not agree with it.
+     - sessionStorage on purpose: it dies with the window, so a C64 opened fresh
+       is always a fresh C64. Taken out on arrival, whatever the link was.
+     - The core's state is about 190 KB and takes under 20 ms, and it must be
+       read directly (CAT_EMU.keep): a page that is going cannot wait for a
+       message. Anything that goes wrong here means only the old behaviour. */
+  var KEEP_STORE = "c64:keep", KEEP_ON = true;   /* false: every book starts a fresh C64, as before */
+  var keepTyped = false, keepWaiting = null;
+  function keepMachine() {
+    try {
+      if (!KEEP_ON) return;
+      if (keepWaiting) { sessionStorage.setItem(KEEP_STORE, keepWaiting); return; }   /* gone again before it was put back */
+      if (!keepTyped || !machineStarted || machineOff || machineFailed || inserted) return;
+      var u = machineFrame.contentWindow.CAT_EMU.keep(), s = "";
+      for (var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+      sessionStorage.setItem(KEEP_STORE, btoa(s));
+    } catch (e) { /* no storage, or a core that will not save: the next page starts fresh */ }
+  }
+  function takeKept() {
+    try {
+      var s = sessionStorage.getItem(KEEP_STORE);
+      sessionStorage.removeItem(KEEP_STORE);
+      if (KEEP_ON && s && BOOK_LINK && MACHINE) keepWaiting = s;
+    } catch (e) { /* no storage: nothing was kept */ }
+  }
+  function restoreKept() {
+    if (!keepWaiting) return;
+    var bytes;
+    try { bytes = Uint8Array.from(atob(keepWaiting), function (c) { return c.charCodeAt(0); }); }
+    catch (e) { keepWaiting = null; return; }
+    machineCall({ type: "cat:keeprestore", bytes: bytes }, ["cat:keeprestored", "cat:keeprestorefailed"], 40000)
+      .then(function (m) {
+        if (m.type !== "cat:keeprestored") return;
+        keepTyped = true;
+        write("your typing is still here.", "dim");
+      })
+      .catch(function () { /* a fresh C64, as before */ })
+      .then(function () { keepWaiting = null; });
+  }
+  window.addEventListener("pagehide", keepMachine);
+
   /* 🚨 FOCUS GOES INTO THE MACHINE, ALL THE WAY. Focusing the iframe alone puts
      keys on the frame's body, which the core does not listen to; emu.js passes
      those on and takes focus itself, and cat:focus asks for it directly. */
@@ -1384,11 +1432,11 @@
       return true;
     }
     if (m.type === "cat:machine") {
-      if (m.state === "ready") { firstOpenKeys(); loadHint(true); gameLink.up = true; tryGameLink(); }
+      if (m.state === "ready") { firstOpenKeys(); loadHint(true); gameLink.up = true; tryGameLink(); restoreKept(); }
       return true;
     }
     /* 🆕 2026-12-07 — a key typed on the glass (emu.js): the shimmer has done its job */
-    if (m.type === "cat:keystroke") { loadHint(false); return true; }
+    if (m.type === "cat:keystroke") { loadHint(false); keepTyped = true; return true; }
     /* 🆕 2026-12-09 — the machine's screen asks for a disk or a tape, or stopped asking */
     if (m.type === "cat:wantmedia") {
       mediaWant = m.want === "disk" || m.want === "tape" ? m.want : "";
@@ -3727,6 +3775,7 @@
       if (e.target && e.target.tagName === "BUTTON" && (e.key === "Enter" || e.key === " ")) return;
       e.preventDefault();
       forwarded[e.code] = true;
+      keepTyped = true;
       if (!/^(F\d+|Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) loadHint(false);
       focusMachine();
       forwardKey("keydown", e);
@@ -3985,6 +4034,7 @@
        cabinet's game: that launch covers the hub with the play overlay, and a
        whole C64 would otherwise boot and run unseen behind it. It comes on when
        that game exits to the hub instead (exitToHub). */
+    takeKept();
     if (MACHINE && !LINKED) startMachine();
 
     setTimeout(function () { screen.classList.remove("booting"); }, 700);

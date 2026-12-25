@@ -1604,6 +1604,20 @@
     return frames(10);
   }
 
+  /* 🆕 2026-12-25 — the machine the last page put by (cat.js, KEEP_STORE), once
+     this one has booted: the screen must have been found first, because a restore
+     leaves a second copy of it in the heap (see above). */
+  function restoreWhenUp(bytes) {
+    var deadline = Date.now() + 30000;
+    return new Promise(function (resolve, reject) {
+      (function look() {
+        if (screenAt >= 0 && readState() === "ready") { resolve(); return; }
+        if (Date.now() > deadline) { reject(new Error("the c64 did not come up")); return; }
+        setTimeout(look, 50);
+      })();
+    }).then(function () { return restoreState(bytes); });
+  }
+
   /* a cheap signature of the screen, to notice when it has stopped changing */
   function screenSig() {
     var H = heap();
@@ -1867,6 +1881,10 @@
       case "cat:snaprestore":
         enqueue(function () { return restoreState(m.bytes); })
           .then(function () { toHub({ type: "cat:snaprestored", frame: frameNow() }); }, fail("cat:snaprestorefailed"));
+        break;
+      case "cat:keeprestore":
+        enqueue(function () { return restoreWhenUp(m.bytes); })
+          .then(function () { toHub({ type: "cat:keeprestored" }); }, fail("cat:keeprestorefailed"));
         break;
       /* a key the HUB received while it had focus, passed on so it is not lost */
       case "cat:key":
@@ -2157,6 +2175,9 @@
     disks: function () { return DISKS.slice(); },
     current: function () { return current; },
     swap: swapDisk,
+    /* 🆕 2026-12-25 — the whole machine, at once, for a hub page that is going
+       away and cannot wait for a message (cat.js, keepMachine) */
+    keep: snapState,
     /* the machine's own view of itself, for the rig. 🚫 read-only */
     machine: function () {
       return { on: MACHINE, started: machine.started, failed: machine.failed, slot: machine.slot,
