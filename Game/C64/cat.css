@@ -1717,7 +1717,7 @@ html.cat-link #cat { visibility: hidden; }
   padding: 1em 1.1em;
 }
 
-/* ---- the shelf view: six spines standing up ---- */
+/* ---- the shelf view: the spines standing up ---- */
 #reader-spines {
   display: flex;
   align-items: flex-end;
@@ -1737,9 +1737,10 @@ html.cat-link #cat { visibility: hidden; }
 #reader-spines[hidden] { display: none; }
 .reader-spine {
   flex: 0 1 auto;
-  width: clamp(38px, 15%, 62px);
+  width: clamp(30px, 11.5%, 62px);
   height: clamp(150px, 80%, 260px);
   display: flex;
+  flex-direction: column;             /* a spine's second line goes beside its first */
   align-items: center;
   justify-content: center;
   padding: .7em .2em;
@@ -1780,6 +1781,26 @@ html.cat-link #cat { visibility: hidden; }
   font-size: clamp(11px, 1.4vh, 14px);
   line-height: 1.55;
 }
+/* What to do with the program already in memory, on top of its listing. */
+.reader-tag {
+  display: inline-block;
+  padding: .25em .8em;
+  background: #8d8058;
+  color: #fffaea;
+  border-radius: 4px 4px 0 0;
+  font-size: clamp(9px, 1.1vh, 11px);
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+#reader-page table {
+  width: 100%;
+  margin: 0 0 1em;
+  border-collapse: collapse;
+  font-size: clamp(11px, 1.4vh, 14px);
+  line-height: 1.45;
+}
+#reader-page td { padding: .3em .5em; border-bottom: 1px solid #d3c6a0; vertical-align: top; }
+#reader-page td:first-child { width: 34%; font-weight: 700; white-space: pre-wrap; }
 /* A listing is the thing being copied, so it gets the most legible treatment
    on the page: bigger than the prose, generous line height, and a tint that
    marks where it starts and stops without a box the eye has to climb out of. */

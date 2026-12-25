@@ -2617,7 +2617,7 @@ async function runRig() {
     section("L. the book reader: it opens over the machine, and a listing types off it");
 
     const bookIds = JSON.parse(await ev("JSON.stringify(__cat.books())"));
-    ok(bookIds.length === 6, `the shelf holds the six books   [${bookIds.join(", ")}]`);
+    ok(bookIds.length === 8, `the shelf holds the eight books   [${bookIds.join(", ")}]`);
 
     /* 🚨 EVERY LISTING IN books.js, AGAINST THE KEYS THIS MACHINE HAS. Not a
        run — the rig types one listing below, and the rest are still unrun — but
@@ -2643,11 +2643,14 @@ async function runRig() {
     await ev("__cat.openBook(null)");
     await until("__cat.book() && __cat.book().shelf === true", 5000);
     const spines = JSON.parse(await ev("JSON.stringify(__cat.book().spines)"));
-    ok(spines.length === 6, `the shelf shows six spines to click   [${spines.join(", ")}]`);
+    ok(spines.length === 8, `the shelf shows eight spines to click   [${spines.join(", ")}]`);
     await click('#reader-spines [data-book="nightshift"]');
     const opened = JSON.parse(await ev("JSON.stringify(__cat.book())"));
     ok(opened && opened.id === "nightshift" && opened.page === 0,
        `clicking a spine opens that book at page 1   [${opened && opened.title}]`);
+
+    /* page 1 is how to use the book; the first listing is on page 2 */
+    await click("#reader-next");
 
     /* his point 1: on top of the machine, not behind it */
     const onTop = JSON.parse(await ev(`JSON.stringify((function () {
@@ -2700,15 +2703,15 @@ async function runRig() {
        control, and the very next keystroke must still be BASIC's */
     await click("#reader-next");
     const turned = JSON.parse(await ev("JSON.stringify(__cat.book())"));
-    ok(turned.page === 1, `Next turns the page   [page ${turned.page + 1} of ${turned.pages}]`);
+    ok(turned.page === 2, `Next turns the page   [page ${turned.page + 1} of ${turned.pages}]`);
     await clearL();
     await type("PRINT 7*6\n");
     const sum = await untilScreen((r) => r.some((x) => x === " 42"), 8000);
     ok(sum >= 0, `and the keyboard is still the machine's after the click   [PRINT 7*6 -> 42, ${sum}ms]`);
     await click("#reader-prev");
-    ok(JSON.parse(await ev("JSON.stringify(__cat.book())")).page === 0, "Back turns it again");
+    ok(JSON.parse(await ev("JSON.stringify(__cat.book())")).page === 1, "Back turns it again");
     await click("#reader-shelf");
-    ok(JSON.parse(await ev("JSON.stringify(__cat.book())")).shelf === true, "and Shelf goes back to the six");
+    ok(JSON.parse(await ev("JSON.stringify(__cat.book())")).shelf === true, "and Shelf goes back to the shelf");
 
     /* his point 2: reshape-able, and never off the edge of the window */
     await ev("__cat.openBook('peekpoke')");

@@ -1067,13 +1067,13 @@ try {
     const s = JSON.parse(await b.ev(BOOK));
     eq(s.link, "book", "?cart=book is a link state of its own, not a cartridge miss");
     ok(s.book && s.book.shelf === true, "it opens the shelf rather than a book");
-    ok(s.book && s.book.spines.length === 6,
-       `all six books are on it   [${s.book ? s.book.spines.join(", ") : "none"}]`);
+    ok(s.book && s.book.spines.length === 8,
+       `all eight books are on it   [${s.book ? s.book.spines.join(", ") : "none"}]`);
     /* his ruling puts the shelf in the corner, so the token brings the corner */
     ok(s.machine === true, "and a book token brings the corner C64 with it");
     const one = JSON.parse(await b.ev("__cat.openBook('sprites'), " + BOOK));
-    ok(one.book && one.book.id === "sprites" && one.book.pages === 3,
-       `a spine opens its book at page 1 of 3   [${one.book && one.book.title}]`);
+    ok(one.book && one.book.id === "sprites" && one.book.pages === 10,
+       `a spine opens its book at page 1 of 10   [${one.book && one.book.title}]`);
   });
 
   await bookOn("?cart=booksid", async (b) => {

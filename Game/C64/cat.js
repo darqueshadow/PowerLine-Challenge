@@ -3088,7 +3088,7 @@
   }
 
   /* =======================================================================
-     THE READER — the six books from the shelf above the corner C64's bench.
+     THE READER — the books from the shelf above the C64 (eight since 2026-12-25).
 
      🆕 2026-09-17, his ruling of 2026-09-16 clarified the same week: the SHELF
      IN THE ROOM is the trigger, and the reader DISPLAYS HERE. His four asks
@@ -3186,11 +3186,24 @@
     readerPage.appendChild(h);
     (page.blocks || []).forEach(function (blk) {
       if (blk.code) {
+        /* what to do with what is already in the machine's memory: the thing a
+           reader cannot tell from the listing itself (books.js, `now`/`add`) */
+        var tag = document.createElement("div");
+        tag.className = "reader-tag";
+        tag.textContent = blk.now ? "Type this" : blk.add ? "Add to the program" : "New program: type NEW first";
+        readerPage.appendChild(tag);
         var pre = document.createElement("pre");
         /* joined here rather than stored joined, so a listing is a list of
            LINES in books.js — which is what the rig types, one at a time */
         pre.textContent = blk.code.join("\n");
         readerPage.appendChild(pre);
+      } else if (blk.table) {
+        var table = document.createElement("table");
+        blk.table.forEach(function (r) {
+          var tr = table.insertRow();
+          r.forEach(function (cell) { tr.insertCell().textContent = cell; });
+        });
+        readerPage.appendChild(table);
       } else if (blk.p) {
         var p = document.createElement("p");
         p.textContent = blk.p;
