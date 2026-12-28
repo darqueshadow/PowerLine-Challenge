@@ -248,10 +248,27 @@
                 <p id="game-over-sub">All systems severed. No life signs detected.</p>
                 <p>FINAL SCORE: <span id="final-score">0</span></p>
                 <div id="final-stats"></div>
-                <button id="submit-score-btn">LOG DIVE RECORD</button>
-                <span id="score-submit-status" class="dataset-status"></span>
-                <button id="restart-btn">NEW DIVE</button>
-                <button id="main-menu-btn">SURFACE</button>
+                <!-- Name entry: only when the score makes the top 10 -->
+                <div id="name-entry" class="hidden">
+                    <div class="name-entry-head">TOP 10 DIVE</div>
+                    <label class="name-entry-row" for="entry-oasis">
+                        <span class="name-entry-label">OASIS #</span>
+                        <input type="text" id="entry-oasis" autocomplete="off" spellcheck="false" maxlength="12">
+                    </label>
+                    <label class="name-entry-row" for="entry-callsign">
+                        <span class="name-entry-label">CALL SIGN</span>
+                        <input type="text" id="entry-callsign" autocomplete="off" spellcheck="false" maxlength="10">
+                    </label>
+                    <p class="name-entry-note">Your OASIS # is saved with your score but won't be shown in the Dive Log.</p>
+                    <p class="name-entry-keys">ENTER &mdash; NEXT / SAVE &nbsp;&middot;&nbsp; ESC &mdash; SKIP (SCORE NOT SAVED)</p>
+                    <span id="name-entry-error" class="name-entry-error"></span>
+                </div>
+                <div id="game-over-buttons">
+                    <button id="submit-score-btn">LOG DIVE RECORD</button>
+                    <span id="score-submit-status" class="dataset-status"></span>
+                    <button id="restart-btn">NEW DIVE</button>
+                    <button id="main-menu-btn">SURFACE</button>
+                </div>
             </div>
         </div>
 
@@ -305,25 +322,12 @@
 
                 <div id="scoring-info">
                     <h3>SCALING DIFFICULTY STAKES</h3>
-                    <div class="score-row"><span>Base Hit:</span><span>Depth-based (100 — 1,200)</span></div>
-                    <div class="score-row"><span>Clean Pulse (0 BS):</span><span>+25% of Base Hit</span></div>
-                    <div class="score-row"><span>Deep Intercept:</span><span>+50% of Base Hit</span></div>
-                    <div class="score-row"><span>Reflex Save (&lt;1.5s):</span><span>+15% of Base Hit</span></div>
-                    <div class="score-row penalty"><span>Finger Slip (1-2 BS):</span><span>-10% of Base Hit</span></div>
-                    <div class="score-row penalty"><span>Signal Garble (3-4 BS):</span><span>-20% of Base Hit</span></div>
-                    <div class="score-row penalty"><span>Pressure Fog (5-6 BS):</span><span>Flat -30</span></div>
-                    <div class="score-row penalty"><span>Nitrogen Narcosis (7+ BS):</span><span>Flat -50</span></div>
-                    <div class="score-row penalty"><span>Misfire:</span><span>Flat -50</span></div>
-                    <div class="score-row penalty"><span>Hose Impact:</span><span>Depth penalty (-50 to -600)</span></div>
-                    <div class="score-row bonus"><span>Clean Streak:</span><span>+75 / +150 / +400 / +1,000 (flat)</span></div>
+                    <div id="scoring-rows"></div>   <!-- filled by renderScoringPage() from the live game data -->
                 </div>
 
                 <div id="tier-info">
                     <h3>DEPTH PROGRESSION</h3>
-                    <div class="tier-row"><span>0 — 5,000:</span><span>BUBBLE HOPPER — 30m</span></div>
-                    <div class="tier-row"><span>5,001 — 20,000:</span><span>RIG WALKER — 150m</span></div>
-                    <div class="tier-row"><span>20,001 — 50,000:</span><span>CRUSH DEPTH OPERATOR — 500m</span></div>
-                    <div class="tier-row"><span>50,001+:</span><span>THE AQUANAUT — 1,000m</span></div>
+                    <div id="tier-rows"></div>
                 </div>
 
                 <div class="menu-buttons">

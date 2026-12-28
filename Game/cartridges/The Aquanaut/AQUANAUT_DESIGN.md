@@ -1309,6 +1309,17 @@ re-rolling every frame had pulled the real gap toward the minimum.
   pays once per zone per dive; Dive Log + game-over screen show the deepest zone; Holodeck has
   a PACE STEP OVERRIDE beside the zone override; the `file://` fallback mirrors both CSVs.
 
+## Audit fixes, Phase 1 (2026-12-28)
+- **Play clock:** `state.playMs` advances only in `update()`. The 3 s grab window, hose-latch
+  damage and the ROV ETA (`state.rovPendingAt`) run on it, so they freeze with the game.
+  Never put them back on `Date.now()` / `setTimeout`.
+- **Latched creatures can be typed off during an ROV repair**; every other command still gets
+  STAND BY.
+- **SCORING & DEPTH CHART** is built by `renderScoringPage()` from the live SCORING / TIERS /
+  PACE_RULES. Don't write numbers into index.html.
+- **Name entry at game over** for top-10 scores (OASIS # + call sign, Esc skips), as in
+  Asteroid Command. The OASIS # is stored under `oasis` and never displayed or pre-filled.
+
 ## Project Overview
 Deep-sea saturation diver typing defense game. Forked from "Asteroid Command" (EMS dispatcher training game). Same engine: plain HTML/CSS/JS, Canvas, SVG, Web Audio API. No build system.
 

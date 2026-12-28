@@ -1339,6 +1339,26 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
     margin-bottom: 8px;
 }
 
+/* Name entry at game over (top-10 scores only) */
+#name-entry {
+    margin: 14px auto; width: min(480px, 90vw); padding: 16px 20px; box-sizing: border-box;
+    background: rgba(2, 14, 18, 0.95); border: 3px solid var(--color-primary);
+    box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.85);
+}
+#name-entry.hidden, #game-over-buttons.hidden { display: none; }
+.name-entry-head { color: var(--color-primary); font-weight: bold; letter-spacing: 3px; font-size: 15px; margin-bottom: 12px; }
+.name-entry-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
+.name-entry-label { color: #cfe4f7; font-size: 12px; letter-spacing: 2px; }
+.name-entry-row input {
+    width: 220px; background: #000; color: #00ffcc; border: 2px solid #1a8f7c;
+    font-family: var(--font-arcade); font-size: 16px; letter-spacing: 2px; padding: 6px 8px;
+    outline: none;
+}
+.name-entry-row input:focus { border-color: #00ffcc; }
+.name-entry-note { color: #dfe9f2; font-size: 11px; line-height: 1.5; margin: 12px 0 4px; }
+.name-entry-keys { color: #9fb7cc; font-size: 10px; letter-spacing: 1px; margin: 4px 0; }
+.name-entry-error { color: var(--color-danger); font-size: 11px; letter-spacing: 2px; }
+
 .subtitle { font-size: 12px; color: var(--color-dim); letter-spacing: 3px; margin-bottom: 20px; }
 
 /* Title screen CTA — the BENEATH THE BLACK title IS this button now. It has no
@@ -1406,6 +1426,7 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
 .score-row.penalty span:last-child { color: var(--color-danger); }
 .score-row.bonus span:last-child { color: var(--color-accent); }
 .tier-row span:last-child { color: var(--color-primary); }
+.tier-note { font-size: 11px; line-height: 1.5; color: #cfe4f7; margin-bottom: 8px; }
 
 /* Title screen layout — upper-left quadrant, clear of diver art */
 #title-top { position: absolute; top: 15%; left: 8%; z-index: 5; text-align: left; }
