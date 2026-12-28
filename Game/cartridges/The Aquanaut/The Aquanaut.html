@@ -118,7 +118,7 @@
                 const im = new Image();
                 im.onload = function () { consoleLoaded++; if (im.naturalWidth) consoleDecoded++; };
                 im.onerror = function () { consoleLoaded++; };
-                im.src = 'files/assets/Boot Screen/' + n + '.png';
+                im.src = 'files/assets/Boot Screen/' + n + '.webp';
                 consoleImgs[n] = im;
             });
             // Grace timer so a missing/corrupt frame degrades (boot proceeds) instead of
@@ -158,7 +158,7 @@
             let plateReady = false;
             plateImg.onload = function () { plateReady = true; };
             plateImg.onerror = function () { plateReady = true; };
-            plateImg.src = 'files/assets/Boot Screen/sonar_power_plate.png';
+            plateImg.src = 'files/assets/Boot Screen/sonar_power_plate.webp';
 
             // Draw the "On/Off" nameplate onto a fitted console (the rect returned
             // by drawConsoleCover), positioned by the PLATE fractions. The plate PNG

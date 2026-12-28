@@ -1320,6 +1320,17 @@ re-rolling every frame had pulled the real gap toward the minimum.
 - **Name entry at game over** for top-10 scores (OASIS # + call sign, Esc skips), as in
   Asteroid Command. The OASIS # is stored under `oasis` and never displayed or pre-filled.
 
+## Audit fixes, Phase 2: load size (2026-12-28)
+- About 178 MB → 23 MB before the main menu (19.6 MB of that is sound, music and code).
+- Runtime art is WebP (quality 88, alpha 95), sized to at least 2x its largest 1080p draw size:
+  swimmers and ship 768 px wide, reef fish 256, diver 384, kill-screen art 1400; intro and menu
+  pictures keep full size. Add new art the same way, and keep the `_ht` / `_th` suffix.
+- Full-size PNG originals: `Archive/Cartridges/The Aquanaut/Original art 2026-12-28/`. Never
+  put them back under Game/, which is published.
+- Kill-screen art loads from `loadKillScreenArt()` at dive start, not at startup. If a death
+  comes first, `killScreenArt()` draws the creature's swimming sprite instead.
+- `kill_screen_POV` is only downloaded when `KILL_SCREEN.maskMode` is `'plate'`.
+
 ## Project Overview
 Deep-sea saturation diver typing defense game. Forked from "Asteroid Command" (EMS dispatcher training game). Same engine: plain HTML/CSS/JS, Canvas, SVG, Web Audio API. No build system.
 

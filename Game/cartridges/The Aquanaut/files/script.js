@@ -69,7 +69,7 @@ let shipSpriteLoaded = false;
 // flipping the flag on the next line would leave naturalWidth/Height at 0 for a frame or
 // two and yield NaN sizing (blank flicker) in the dive-entry / abyss cutscenes.
 shipSprite.onload = () => { shipSpriteLoaded = true; };
-chromakeyLoad('assets/Aquanaut/ship.png', (img) => {
+chromakeyLoad('assets/Aquanaut/ship.webp', (img) => {
     shipSprite.src = img.src;
 });
 
@@ -77,7 +77,7 @@ chromakeyLoad('assets/Aquanaut/ship.png', (img) => {
 const aquanautSprite = new Image();
 let aquanautSpriteLoaded = false;
 aquanautSprite.onload = () => { aquanautSpriteLoaded = true; };
-chromakeyLoad('assets/Aquanaut/Aquanaut.png', (img) => {
+chromakeyLoad('assets/Aquanaut/Aquanaut.webp', (img) => {
     aquanautSprite.src = img.src;
 });
 
@@ -102,39 +102,39 @@ function spriteSet(srcs) {
 
 const CREATURE_SPRITES = {
     greatWhite: spriteSet([
-        'assets/Tier 1/Targets/target_greatwhite_profile_ht.png'
+        'assets/Tier 1/Targets/target_greatwhite_profile_ht.webp'
     ]),
     moray: spriteSet([
-        'assets/Tier 1/Targets/target_moray_profile_ht.png'
+        'assets/Tier 1/Targets/target_moray_profile_ht.webp'
     ]),
     boxJellyfish: spriteSet([
-        'assets/Tier 1/Targets/target_boxjellyfish_drift.png'
+        'assets/Tier 1/Targets/target_boxjellyfish_drift.webp'
     ]),
     // Tier 1 TOC signature — two STATE frames (not a flipbook): 0 = deflated (default),
     // 1 = inflated (shown once the unit offloads / goes live). Both _ht → native facing left.
     pufferfish: spriteSet([
-        'assets/Tier 1/Targets/toctarget_pufferfish_deflated_ht.png',
-        'assets/Tier 1/Targets/toctarget_pufferfish_inflated_ht.png'
+        'assets/Tier 1/Targets/toctarget_pufferfish_deflated_ht.webp',
+        'assets/Tier 1/Targets/toctarget_pufferfish_inflated_ht.webp'
     ]),
     // Friendly fish sprites (smaller, ambient)
     clownfish: spriteSet([
-        'assets/Tier 1/Friendly/friendly_clown_1_ht.png',
-        'assets/Tier 1/Friendly/friendly_clown_2_th.png',
-        'assets/Tier 1/Friendly/friendly_clown_3_th.png',
-        'assets/Tier 1/Friendly/friendly_clown_4_ht.png'
+        'assets/Tier 1/Friendly/friendly_clown_1_ht.webp',
+        'assets/Tier 1/Friendly/friendly_clown_2_th.webp',
+        'assets/Tier 1/Friendly/friendly_clown_3_th.webp',
+        'assets/Tier 1/Friendly/friendly_clown_4_ht.webp'
     ]),
     moorishIdol: spriteSet([
-        'assets/Tier 1/Friendly/friendly_moorish_1_th.png',
-        'assets/Tier 1/Friendly/friendly_moorish_2_ht.png',
-        'assets/Tier 1/Friendly/friendly_moorish_3_ht.png',
-        'assets/Tier 1/Friendly/friendly_moorish_4_ht.png',
-        'assets/Tier 1/Friendly/friendly_moorish_5_ht.png'
+        'assets/Tier 1/Friendly/friendly_moorish_1_th.webp',
+        'assets/Tier 1/Friendly/friendly_moorish_2_ht.webp',
+        'assets/Tier 1/Friendly/friendly_moorish_3_ht.webp',
+        'assets/Tier 1/Friendly/friendly_moorish_4_ht.webp',
+        'assets/Tier 1/Friendly/friendly_moorish_5_ht.webp'
     ]),
     regalTang: spriteSet([
-        'assets/Tier 1/Friendly/friendly_regal_1_th.png',
-        'assets/Tier 1/Friendly/friendly_regal_2_ht.png',
-        'assets/Tier 1/Friendly/friendly_regal_3_th.png',
-        'assets/Tier 1/Friendly/friendly_regal_4_ht.png'
+        'assets/Tier 1/Friendly/friendly_regal_1_th.webp',
+        'assets/Tier 1/Friendly/friendly_regal_2_ht.webp',
+        'assets/Tier 1/Friendly/friendly_regal_3_th.webp',
+        'assets/Tier 1/Friendly/friendly_regal_4_ht.webp'
     ])
 };
 
@@ -6756,6 +6756,8 @@ let killScreenPlate = null, killScreenPlateReady = false;
 // = fall back to the config KILL_SCREEN.regions.
 let killScreenRegionsDetected = {};
 (function loadKillScreenPlate() {
+    // The procedural helmet mask never draws the plate — don't download it.
+    if (typeof KILL_SCREEN !== 'undefined' && KILL_SCREEN.maskMode === 'procedural') return;
     const img = new Image();
     img.onload = () => {
         // Detect + key out chroma-green fit-zones painted on the plate. Green marks
@@ -6844,7 +6846,7 @@ let killScreenRegionsDetected = {};
         killScreenPlate = img; killScreenPlateReady = true;
     };
     img.onerror = () => console.warn('Kill-screen plate failed to load');
-    img.src = (typeof KILL_SCREEN !== 'undefined') ? KILL_SCREEN.plate : 'assets/Kill Screen/kill_screen_POV.png';
+    img.src = (typeof KILL_SCREEN !== 'undefined') ? KILL_SCREEN.plate : 'assets/Kill Screen/kill_screen_POV.webp';
 })();
 
 // Head-on creature frames for the CREATURE cinematic (true-alpha — no chromakey).
@@ -6876,43 +6878,46 @@ function computeOpaqueBBox(img) {
     } catch (e) { return null; }
 }
 
-(function loadKillScreenCreatures() {
-    if (typeof KILL_SCREEN === 'undefined' || !KILL_SCREEN.creatures) return;
-    for (const [key, paths] of Object.entries(KILL_SCREEN.creatures)) {
-        KILLSCREEN_FRAMES[key] = {};
-        KILLSCREEN_BBOX[key] = {};
-        for (const which of ['closed', 'open']) {
-            if (!paths[which]) continue;
-            const im = new Image();
-            im.onload = () => { KILLSCREEN_BBOX[key][which] = computeOpaqueBBox(im); };
-            im.onerror = () => console.warn('Kill-screen frame missing:', paths[which]);
-            im.src = paths[which];
-            KILLSCREEN_FRAMES[key][which] = im;
-        }
-    }
-})();
-
 // Pufferfish POISONED art (§0.9): the radial-puncture CRACK overlay + body stand-ins.
 const KILLSCREEN_PUNCTURE = new Image();
 const KILLSCREEN_PUFFER = {};        // { deflated: Image, inflated: Image }
 const KILLSCREEN_PUFFER_BBOX = {};   // { deflated: {cx,cy,w,h}, inflated: {...} } opaque content box
-(function loadKillScreenPuffer() {
+
+// Kill-screen art is NOT loaded at startup: startGame() calls this, so it downloads while the
+// first creatures are still swimming in. Only what isn't loaded (or loading) is requested, so
+// a file that failed is tried again on the next dive. Until a frame arrives, the creature's
+// own swimming sprite stands in for it (killScreenArt).
+function loadKillScreenArt() {
     if (typeof KILL_SCREEN === 'undefined') return;
-    if (KILL_SCREEN.puncture) {
-        KILLSCREEN_PUNCTURE.onerror = () => console.warn('Kill-screen puncture overlay missing:', KILL_SCREEN.puncture);
-        KILLSCREEN_PUNCTURE.src = KILL_SCREEN.puncture;
+    const load = (store, boxes, which, src) => {
+        if (!src || store[which]) return;
+        const im = store[which] = new Image();
+        im.onload = () => { boxes[which] = computeOpaqueBBox(im); };
+        im.onerror = () => { delete store[which]; console.warn('Kill-screen art missing:', src); };
+        im.src = src;
+    };
+    for (const [key, paths] of Object.entries(KILL_SCREEN.creatures || {})) {
+        const frames = KILLSCREEN_FRAMES[key] = KILLSCREEN_FRAMES[key] || {};
+        const boxes = KILLSCREEN_BBOX[key] = KILLSCREEN_BBOX[key] || {};
+        for (const which of ['closed', 'open']) load(frames, boxes, which, paths[which]);
     }
-    if (KILL_SCREEN.pufferBody) {
-        for (const k of ['deflated', 'inflated']) {
-            if (!KILL_SCREEN.pufferBody[k]) continue;
-            const im = new Image();
-            im.onload = () => { KILLSCREEN_PUFFER_BBOX[k] = computeOpaqueBBox(im); };
-            im.onerror = () => console.warn('Kill-screen puffer body missing:', KILL_SCREEN.pufferBody[k]);
-            im.src = KILL_SCREEN.pufferBody[k];
-            KILLSCREEN_PUFFER[k] = im;
-        }
+    for (const which of ['deflated', 'inflated']) {
+        load(KILLSCREEN_PUFFER, KILLSCREEN_PUFFER_BBOX, which, (KILL_SCREEN.pufferBody || {})[which]);
     }
-})();
+    const p = KILLSCREEN_PUNCTURE;
+    if (KILL_SCREEN.puncture && (!p.src || (p.complete && !p.naturalWidth))) {
+        p.onerror = () => console.warn('Kill-screen puncture overlay missing:', KILL_SCREEN.puncture);
+        p.src = KILL_SCREEN.puncture;
+    }
+}
+
+// The kill-screen frame to draw plus its opaque box, or the swimming sprite (loaded at
+// startup) while the frame is still downloading. null = nothing to draw yet.
+function killScreenArt(img, box, spriteKey) {
+    if (img && img.complete && img.naturalWidth) return { img, bb: box || { cx: 0.5, cy: 0.5, w: 1, h: 1 } };
+    const sprite = SPRITE_ASSETS[spriteKey];
+    return sprite ? { img: sprite, bb: SPRITE_BBOX[spriteKey] || { cx: 0.5, cy: 0.5, w: 1, h: 1 } } : null;
+}
 
 // Cover-fit transform of the plate onto a w×h canvas (CSS object-fit: cover).
 function killScreenCoverFit(w, h) {
@@ -7927,8 +7932,7 @@ function drawKillCam() {
 // ignored), so it fills the window without spilling onto the mask frame.
 function drawKillScreenCreature(kctx, F, s) {
     if (s.mode === 'poison') { drawPufferBody(kctx, F, s); return; }   // POISONED uses its own body path
-    const frames = KILLSCREEN_FRAMES[s.creature];
-    if (!frames) return;
+    const frames = KILLSCREEN_FRAMES[s.creature] || {};
     const beh = s.behavior || {};
 
     // Frame select. Gnaw chews: after the strike it snaps between open and closed.
@@ -7941,12 +7945,9 @@ function drawKillScreenCreature(kctx, F, s) {
     } else {
         which = frames.open ? 'open' : 'closed';
     }
-    const img = frames[which];
-    if (!img || !img.complete || !img.naturalWidth) return;
-
-    // Opaque content box (fractions) — fall back to the full canvas if not measured.
-    const bb = (KILLSCREEN_BBOX[s.creature] && KILLSCREEN_BBOX[s.creature][which])
-        || { cx: 0.5, cy: 0.5, w: 1, h: 1 };
+    const art = killScreenArt(frames[which], (KILLSCREEN_BBOX[s.creature] || {})[which], `${s.ct.spriteType}_0`);
+    if (!art) return;
+    const { img, bb } = art;   // bb = opaque content box (fractions)
     const contentW = img.naturalWidth * bb.w;
     const contentH = img.naturalHeight * bb.h;
 
@@ -8005,10 +8006,10 @@ function drawPufferBody(kctx, F, s) {
     const p = clamp01((s.t - 0.4) / (s.T_STRIKE - 0.4));   // approach progress 0→1
     const puffing = p > 0.55 || s.struck;                  // Beat 2 onset
     const which = puffing ? 'inflated' : 'deflated';
-    const img = KILLSCREEN_PUFFER[which];
-    if (!img || !img.complete || !img.naturalWidth) return;
+    const art = killScreenArt(KILLSCREEN_PUFFER[which], KILLSCREEN_PUFFER_BBOX[which], puffing ? 'pufferfish_1' : 'pufferfish_0');
+    if (!art) return;
     // Fit by the OPAQUE content box so transparent padding doesn't shrink/offset the puffer.
-    const bb = KILLSCREEN_PUFFER_BBOX[which] || { cx: 0.5, cy: 0.5, w: 1, h: 1 };
+    const { img, bb } = art;
     const contentW = img.naturalWidth * bb.w, contentH = img.naturalHeight * bb.h;
 
     let fill;
@@ -8086,8 +8087,9 @@ function drawPoisonCorruption(kctx, F, s) {
 // A quick glimpse of the attacker crossing a side port as it circles.
 function drawKillScreenGlimpse(kctx, w, h, s) {
     const frames = KILLSCREEN_FRAMES[s.creature];
-    const img = frames && (frames.closed || frames.open);
-    if (!img || !img.complete || !img.naturalWidth) return;
+    const art = killScreenArt(frames && (frames.closed || frames.open), null, `${s.ct.spriteType}_0`);
+    if (!art) return;
+    const img = art.img;
     let port;
     if (KILL_SCREEN.maskMode === 'procedural') {
         port = killScreenMaskGeom(w, h).portL;
@@ -11766,6 +11768,7 @@ function toggleFullscreen() {
 function startGame(holodeck = false) {
     requestGameFullscreen();   // dive runs fullscreen (avoids the accidental-F11 / Esc dance)
     if (state._holodeckMenuShownAt && Date.now() - state._holodeckMenuShownAt < 400) return;
+    loadKillScreenArt();   // not needed until someone can die — see loadKillScreenArt()
     clearPendingROV();
     clearTimeout(state.timers.gameOverDelay);
     // Clear any pending HUD timeouts before state.timers is replaced below, so a quick

@@ -627,12 +627,12 @@ const KILL_CAM = {
 // ============================================
 
 const KILL_SCREEN = {
-    plate: 'assets/Kill Screen/kill_screen_POV.png',
+    plate: 'assets/Kill Screen/kill_screen_POV.webp',
     plateSize: { w: 2752, h: 1536 },
 
     // MASK MODE. 'procedural' = draw the diver helmet in canvas around a CLEAN visor, so the
     // cinematic fits the glass by construction (no spill onto the frame; visor shaped to suit
-    // the portrait creature art). 'plate' = the legacy photographic kill_screen_POV.png.
+    // the portrait creature art). 'plate' = the legacy photographic kill_screen_POV.webp.
     maskMode: 'procedural',
     // Procedural-mask geometry + look (all tunable; eyeball in-game and adjust).
     mask: {
@@ -650,7 +650,7 @@ const KILL_SCREEN = {
     },
 
     // FACEPLATE FIT-ZONE — where the creature attack frame is composited.
-    // If the plate art (kill_screen_POV.png) contains a pure chroma-green (#00FF00)
+    // If the plate art (kill_screen_POV.webp) contains a pure chroma-green (#00FF00)
     // region painted over the glass opening, the engine auto-detects its bounding
     // box, uses it as the faceplate, and keys the green out to black. Paint a solid
     // green fill exactly where the creature should sit, then this just works. With
@@ -694,9 +694,9 @@ const KILL_SCREEN = {
     // the faceplate: front_closed lurks, front_open strikes). Keyed by death-event
     // creature id. Stable runtime home; the full swim-sprite migration is separate.
     creatures: {
-        greatwhite: { closed: 'assets/Kill Screen/Tier 1/greatwhite_front_closed.png', open: 'assets/Kill Screen/Tier 1/greatwhite_front_open.png' },
-        moray:      { closed: 'assets/Kill Screen/Tier 1/moray_front_closed.png',      open: 'assets/Kill Screen/Tier 1/moray_front_open.png' },
-        jellyfish:  { closed: 'assets/Kill Screen/Tier 1/jellyfish_front_closed.png',  open: 'assets/Kill Screen/Tier 1/jellyfish_front_open.png' }
+        greatwhite: { closed: 'assets/Kill Screen/Tier 1/greatwhite_front_closed.webp', open: 'assets/Kill Screen/Tier 1/greatwhite_front_open.webp' },
+        moray:      { closed: 'assets/Kill Screen/Tier 1/moray_front_closed.webp',      open: 'assets/Kill Screen/Tier 1/moray_front_open.webp' },
+        jellyfish:  { closed: 'assets/Kill Screen/Tier 1/jellyfish_front_closed.webp',  open: 'assets/Kill Screen/Tier 1/jellyfish_front_open.webp' }
         // pufferfish uses the `poison` body path (KILL_SCREEN.pufferBody), not these front frames.
     },
 
@@ -718,10 +718,10 @@ const KILL_SCREEN = {
     // (screen-blended over the faceplate so its dark field drops out and only the cracks show;
     // stretched to the faceplate rect, so it auto-covers the green fit-zone). `pufferBody` is the
     // head-on puffer: deflated (the chuckle) → inflated (the puff-goes-wrong).
-    puncture: 'assets/Kill Screen/Tier 1/pufferfish_radialpuncture.png',
+    puncture: 'assets/Kill Screen/Tier 1/pufferfish_radialpuncture.webp',
     pufferBody: {
-        deflated: 'assets/Kill Screen/Tier 1/pufferfish_front_deflated.png',
-        inflated: 'assets/Kill Screen/Tier 1/pufferfish_front_inflated.png'
+        deflated: 'assets/Kill Screen/Tier 1/pufferfish_front_deflated.webp',
+        inflated: 'assets/Kill Screen/Tier 1/pufferfish_front_inflated.webp'
     },
 
     diverWindowMs: 3000,   // diver type-to-survive window (replaces the old 5-block suit drain)
