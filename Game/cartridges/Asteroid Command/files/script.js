@@ -161,7 +161,8 @@ const state = {
     rebuilding: false,
     ambulance: null,
     ambulanceDestroyCount: 0,
-    ambulancePendingTimer: null,
+    repairEtaSec: null,              // Play seconds until the repair unit launches (null = none due)
+    gameOverInSec: null,             // Play seconds until GAME OVER after the last zone falls (null = not due)
     satellite: null,                 // Active banner satellite (one at a time)
     bannerDebris: [],                // Burning strips of a claimed banner, falling
     lasers: [],                      // Tower shots at a banner — clean and misfired
@@ -304,6 +305,7 @@ function init() {
     document.getElementById('quit-btn').addEventListener('click', () => {
         state.paused = false;
         state.running = false;
+        clearPendingEvents();
         DOM.pauseOverlay.classList.add('hidden');
         clearHolodeck();
         hideBeta();
@@ -1404,6 +1406,12 @@ function applyDamage(amount, type) {
 }
 
 function destroyTower() {
+    // Already down: the hit lands (explosion, sound, demotion) but it is not a
+    // second tower loss, so the repair countdown or unit in flight is untouched.
+    if (state.towerDisabled) {
+        showStatus("TARGET IMPACT → RADIO TOWER", "impact");
+        return;
+    }
     AudioManager.play('towerDown');
     state.towerDisabled = true;
     const tower = getTower();
@@ -1416,11 +1424,30 @@ function destroyTower() {
     // Constitutional: Target Impact (Initiator) → Impact Zone (Receiver: RADIO TOWER)
     showStatus(`TARGET IMPACT → RADIO TOWER — REPAIR UNIT ETA ${delaySec}s`, "impact");
 
-    if (state.ambulancePendingTimer) clearTimeout(state.ambulancePendingTimer);
-    state.ambulancePendingTimer = setTimeout(() => {
-        state.ambulancePendingTimer = null;
-        startAmbulance();
-    }, delaySec * 1000);
+    state.repairEtaSec = delaySec;      // counted down by updatePendingEvents()
+}
+
+// The repair ETA and the game-over delay count play time from update(), so both
+// stand still while the game is paused and carry on with the time that was left.
+function updatePendingEvents(dt) {
+    if (state.repairEtaSec !== null) {
+        state.repairEtaSec -= dt;
+        if (state.repairEtaSec <= 0) {
+            state.repairEtaSec = null;
+            startAmbulance();
+        }
+    }
+    if (state.gameOverInSec !== null) {
+        state.gameOverInSec -= dt;
+        if (state.gameOverInSec <= 0) gameOver();
+    }
+}
+
+// QUIT, RESTART and GAME OVER all end here, so neither can outlive its run.
+function clearPendingEvents() {
+    state.repairEtaSec = null;
+    state.gameOverInSec = null;
+    state.gameOverPending = false;
 }
 
 // ============================================
@@ -1951,6 +1978,13 @@ function handleCommand(value) {
             checkTier();
             checkCalibration();
             checkRegen();
+        } else {
+            // Right answer, but the tower cannot fire: no points, no penalty,
+            // streak kept, and the target stays live. Shown ahead of any queued
+            // messages, and never queued twice: it is only useful right away.
+            const msg = "TOWER OFFLINE — STAND BY";
+            if (!vds2Queue.some(q => q.msg === msg)) vds2Queue.unshift({ msg, type: 'miss' });
+            if (!vds2Typing) processVds2Queue();
         }
     } else if (state.drill) {
         drillMissNearest();
@@ -3138,7 +3172,9 @@ function updateAmbulance(dt) {
     // --- Steering constants ---
     const maxSpeed = 500;
     const seekForce = 3.5;      // how hard it steers toward target
-    const damping = 0.92;       // velocity damping per frame
+    // Velocity damping: 0.92 per 1/60 s. Scaled by dt so the flight takes the
+    // same time at any monitor refresh rate.
+    const damping = Math.pow(0.92, dt * 60);
     const arrivalRadius = 12;   // snap-to-target distance
 
     if (amb.phase === 'incoming') {
@@ -4893,6 +4929,9 @@ function updateCanal(dt) {
 
 function update(dt) {
     if (!state.running) return;
+
+    updatePendingEvents(dt);        // Repair ETA + game-over delay
+    if (!state.running) return;     // that was GAME OVER
 
     try {
         if (state.ambulance) updateAmbulance(dt);
@@ -7261,8 +7300,7 @@ function startGame(holodeck = false, drill = null) {
     // Block start if holodeck menu just appeared (prevents Enter from password
     // submission propagating through menu-nav and clicking ENTER HOLODECK)
     if (state._holodeckMenuShownAt && Date.now() - state._holodeckMenuShownAt < 400) return;
-    if (state.ambulancePendingTimer) { clearTimeout(state.ambulancePendingTimer); state.ambulancePendingTimer = null; }
-    clearTimeout(state.timers.gameOverDelay);
+    clearPendingEvents();
     clearCardHelp();
     clearHintHold();
     hideDrillTip();
@@ -7351,9 +7389,7 @@ function scheduleGameOver() {
     if (state.gameOverPending) return; // Don't schedule twice
     state.gameOverPending = true;
     showStatus("ALL ZONES LOST — REGION FALLING...", "impact");
-    state.timers.gameOverDelay = setTimeout(() => {
-        gameOver();
-    }, 10000); // 10 seconds
+    state.gameOverInSec = 10;           // counted down by updatePendingEvents()
 }
 
 function gameOver() {
@@ -7361,9 +7397,8 @@ function gameOver() {
     AudioManager.stopMusic();
     AudioManager.play('gameOver');
     state.running = false;
-    state.gameOverPending = false;
+    clearPendingEvents();
     state.strikeDebris = [];    // a chunk still falling never lands after the final score
-    clearTimeout(state.timers.gameOverDelay);
     DOM.finalScore.textContent = state.score;
     // The hub passes the final score to Nerva Beacon, which pays Star Pusher coins for it (cat.js, "cat:score")
     if (!CONFIG.isHolodeck && !CONFIG.isBeta) try { window.parent.postMessage({ type: 'cat:score', score: state.score }, '*'); } catch (e) {}
