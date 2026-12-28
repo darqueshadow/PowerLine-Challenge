@@ -23,6 +23,11 @@
 
 const player = { name: '', oasis: '' };
 
+// Names in the Dive Log are typed by players — never drop them into innerHTML raw.
+function escHtml(str) {
+    return String(str).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
+}
+
 // Chromakey helper — shared by ship + diver sprite loaders
 // Falls back to raw image if getImageData fails (e.g. file:// protocol CORS)
 function chromakeyLoad(src, callback) {
@@ -389,7 +394,8 @@ const state = {
     hoses: [],
     rov: null,
     rovDestroyCount: 0,
-    rovPendingTimer: null,
+    rovPendingAt: null,      // play-clock time the next ROV launches (null = none pending)
+    playMs: 0,               // PLAY CLOCK: ms of actual play this dive, see update()
     beamActive: false,
     beamTimer: 0,
     gameOverPending: false,
@@ -957,30 +963,94 @@ function init() {
         top10.forEach((s, i) => {
             html += '<div class="cat-lb-row">' +
                 '<span class="cat-lb-rank">' + (i + 1) + '</span>' +
-                '<span class="cat-lb-name">' + (s.name || 'UNKNOWN') + '</span>' +
+                '<span class="cat-lb-name">' + escHtml(s.name || 'UNKNOWN') + '</span>' +
                 '<span class="cat-lb-score">' + (s.score || 0).toLocaleString() + '</span>' +
                 '<span class="cat-lb-tier">' + (s.tier || '') + '</span></div>';
         });
         list.innerHTML = html;
     }
 
-    // Submit Score button
-    document.getElementById('submit-score-btn').addEventListener('click', () => {
-        const statusEl = document.getElementById('score-submit-status');
-        if (!player.name) {
-            if (statusEl) { statusEl.textContent = 'NO DIVER LOGGED IN'; statusEl.className = 'dataset-status error'; }
-            return;
-        }
-        // Dive Log records the DEEPEST zone reached this dive (depth never decreases, but
-        // the holodeck override can move you around, so it is tracked explicitly).
+    // Dive Log records the DEEPEST zone reached this dive (depth never decreases, but
+    // the holodeck override can move you around, so it is tracked explicitly).
+    function recordDive(name, oasis) {
         const deepKey = (state.deepestZone && TIERS[state.deepestZone]) ? state.deepestZone : state.tier;
-        const tierLabel = TIERS[deepKey] ? TIERS[deepKey].label : deepKey.toUpperCase();
-        saveScore(player.name, player.oasis, state.score, tierLabel);
+        saveScore(name, oasis, state.score, TIERS[deepKey] ? TIERS[deepKey].label : deepKey.toUpperCase());
+        const statusEl = document.getElementById('score-submit-status');
         if (statusEl) {
             statusEl.textContent = 'DIVE RECORDED: ' + state.score.toLocaleString();
             statusEl.className = 'dataset-status success';
         }
-        document.getElementById('submit-score-btn').disabled = true;
+        document.getElementById('submit-score-btn').disabled = true;   // one record per dive
+    }
+
+    // ── Name entry at game over (same as Asteroid Command's) ──
+    // Shown only when the score makes the top 10. The OASIS # is saved with the score and
+    // never displayed, so neither field is ever pre-filled.
+    const nameEntry  = document.getElementById('name-entry');
+    const entryOasis = document.getElementById('entry-oasis');
+    const entryCall  = document.getElementById('entry-callsign');
+    const entryError = document.getElementById('name-entry-error');
+    const gameOverButtons = document.getElementById('game-over-buttons');
+
+    function scoreMakesTop10(score) {
+        if (!(score > 0)) return false;
+        const top = getTop10();
+        return top.length < 10 || score > (top[top.length - 1].score || 0);
+    }
+
+    function openNameEntry() {
+        entryOasis.value = '';
+        entryCall.value = '';
+        entryError.textContent = '';
+        nameEntry.classList.remove('hidden');
+        gameOverButtons.classList.add('hidden');
+        setTimeout(() => entryOasis.focus(), 0);
+    }
+
+    function closeNameEntry() {
+        nameEntry.classList.add('hidden');
+        entryOasis.blur();
+        entryCall.blur();
+        gameOverButtons.classList.remove('hidden');
+        selectDefaultMenuButton('restart-btn');
+    }
+
+    // Called by gameOver() once its overlay is up.
+    state.beginNameEntry = () => {
+        if (scoreMakesTop10(state.score)) openNameEntry();
+        else closeNameEntry();
+    };
+
+    function entryKeys(e) {
+        if (e.key !== 'Escape' && e.key !== 'Enter') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;   // a held Enter must not run through both fields
+        if (e.key === 'Escape') { closeNameEntry(); return; }   // skip: nothing is saved
+        const oasis = entryOasis.value.trim();
+        if (!oasis) {
+            entryError.textContent = 'OASIS # REQUIRED';
+            entryOasis.focus();
+            return;
+        }
+        entryError.textContent = '';
+        if (e.target === entryOasis) { entryCall.focus(); return; }
+        recordDive(entryCall.value.trim() || 'DIVER', oasis);
+        closeNameEntry();
+    }
+    entryOasis.addEventListener('keydown', entryKeys);
+    entryCall.addEventListener('keydown', entryKeys);
+
+    // Submit Score button
+    document.getElementById('submit-score-btn').addEventListener('click', () => {
+        const statusEl = document.getElementById('score-submit-status');
+        // A top-10 score whose name entry was skipped gets asked again, not saved as "DIVER"
+        if (scoreMakesTop10(state.score)) { openNameEntry(); return; }
+        if (!player.name) {
+            if (statusEl) { statusEl.textContent = 'NO DIVER LOGGED IN'; statusEl.className = 'dataset-status error'; }
+            return;
+        }
+        recordDive(player.name, player.oasis);
     });
 
     document.getElementById('main-menu-btn').addEventListener('click', () => {
@@ -998,6 +1068,7 @@ function init() {
     // Main menu submenu navigation
     const scoringBgLayer = document.getElementById('scoring-bg-layer');
     document.getElementById('scoring-btn').addEventListener('click', () => {
+        renderScoringPage();
         document.getElementById('start-content').classList.add('hidden');
         document.getElementById('scoring-page').classList.remove('hidden');
         DOM.startOverlay.classList.remove('main-menu-bg');
@@ -1078,7 +1149,7 @@ function init() {
         top10.forEach((s, i) => {
             html += '<div class="hs-row">' +
                 '<span class="hs-rank">' + (i + 1) + '</span>' +
-                '<span class="hs-name">' + (s.name || 'UNKNOWN') + '</span></div>';
+                '<span class="hs-name">' + escHtml(s.name || 'UNKNOWN') + '</span></div>';
         });
         list.innerHTML = html;
     }
@@ -1637,6 +1708,12 @@ function applyHullDamage(amount, type) {
     updateHUD();
 }
 
+// Score cost of the Nth hose severed in a row without a clear in between: 0, -100, -200 …
+// Shared with the SCORING & DEPTH CHART page.
+function hoseLossPenalty(count) {
+    return count <= 1 ? 0 : Math.max(SCORING.penaltyCap, (count - 1) * -100);
+}
+
 function damageHose(hose, initiator) {
     if (hose.hp <= 0 && hose.type !== 'aquanaut') return;
 
@@ -1668,7 +1745,7 @@ function damageHose(hose, initiator) {
         state.comebackAwarded = false;
 
         const count = state.consecutiveHosesDestroyed;
-        const penalty = count <= 1 ? 0 : Math.max(SCORING.penaltyCap, (count - 1) * -100);
+        const penalty = hoseLossPenalty(count);
         if (penalty < 0) applyScore(penalty);
 
         const labels = ['HOSE SEVERED', 'SYSTEM BREACH', 'CRITICAL FAILURE', 'CASCADE FAILURE'];
@@ -3300,18 +3377,21 @@ function handleCommand(value) {
     const bs = state.backspaces;
     state.backspaces = 0;
 
-    if (state.rebuilding) {
+    // Check for latched creature commands first (supports altCommand). This runs BEFORE the
+    // repair lockout: a grab during a repair must stay survivable, so a creature on the diver
+    // or a hose can always be typed off. Everything else still waits for the ROV.
+    const latchMatch = state.killCamActive ? null : state.latchedCreatures.find(lc =>
+        normalizeCmd(lc.command.toUpperCase()) === input ||
+        (lc.altCommand && normalizeCmd(lc.altCommand.toUpperCase()) === input)
+    );
+
+    if (state.rebuilding && !latchMatch) {
         showStatus("DSV REPAIRING — STAND BY", "miss");
         return;
     }
 
     if (state.killCamActive) return;
 
-    // Check for latched creature commands first (supports altCommand)
-    const latchMatch = state.latchedCreatures.find(lc =>
-        normalizeCmd(lc.command.toUpperCase()) === input ||
-        (lc.altCommand && normalizeCmd(lc.altCommand.toUpperCase()) === input)
-    );
     if (latchMatch) {
         if (latchMatch.isSuitLatch) {
             clearSuitLatch(latchMatch);
@@ -3570,6 +3650,42 @@ function calcScore(creature, backspaces) {
     total += penalty;
 
     return { total, notes, isPerfect, streakMult, baseHit };
+}
+
+// SCORING & DEPTH CHART page. Every number is read from the live SCORING / TIERS /
+// PACE_RULES when the page opens, so a CSV or config change shows up here by itself.
+function renderScoringPage() {
+    const signed = n => (n > 0 ? '+' : '') + n.toLocaleString('en-US');
+    const pct = m => Math.round(m * 100) + '% of Base Hit';
+    const row = (cls, label, value) =>
+        `<div class="${cls}"><span>${escHtml(label)}</span><span>${escHtml(value)}</span></div>`;
+    const zones = ZONE_ORDER.map(k => TIERS[k]).filter(Boolean);
+    const milestones = SCORING.streakMilestones;
+    const hoseLosses = Object.keys(HOSE_TYPES).map((_, i) => signed(hoseLossPenalty(i + 1)));
+
+    const scoreRows = document.getElementById('scoring-rows');
+    if (scoreRows) scoreRows.innerHTML = [
+        ['', 'Base Hit (by depth):', zones.map(z => z.baseHit.toLocaleString('en-US')).join(' / ')],
+        ['', 'Clean Pulse (0 BS):', '+' + pct(SCORING.perfectMult)],
+        ['', 'Deep Intercept:', '+' + pct(SCORING.earlyMult)],
+        ['', `Reflex Save (<${SCORING.speedDemonTime / 1000}s):`, '+' + pct(SCORING.speedDemonMult)],
+        ['penalty', 'Finger Slip (1-2 BS):', '-' + pct(SCORING.keyDustMult)],
+        ['penalty', 'Signal Garble (3-4 BS):', '-' + pct(SCORING.signalNoiseMult)],
+        ['penalty', 'Pressure Fog (5-6 BS):', 'Flat ' + SCORING.commsDriftFlat],
+        ['penalty', 'Nitrogen Narcosis (7+ BS):', 'Flat ' + SCORING.staticJamFlat],
+        ['penalty', 'Misfire:', 'Flat ' + Math.max(SCORING.maxPenalty, SCORING.missPenalty)],
+        ['penalty', 'Hoses Lost in a Row:', hoseLosses.join(' / ')],
+        ['bonus', `Clean Streak (${milestones.map(m => m.threshold).join(' / ')}):`,
+            milestones.map(m => signed(m.bonus)).join(' / ') + ' (flat)']
+    ].map(([kind, label, value]) => row(kind ? 'score-row ' + kind : 'score-row', label, value)).join('');
+
+    const zoneRows = document.getElementById('tier-rows');
+    if (zoneRows) zoneRows.innerHTML =
+        '<p class="tier-note">Depth is earned by pace, not points. Clear creatures fast enough, or go ' +
+        `${PACE_RULES.pressureSec} seconds without being hit, and the pace goes up a step. Keep clearing fast at ` +
+        "a zone's top pace to go deeper. A hit drops the pace one step, but you never lose depth.</p>" +
+        zones.map(z => row('tier-row', `${z.label} (pace ${z.paceFloor}-${z.paceCeiling}):`,
+            `${z.depthMin.toLocaleString('en-US')} - ${z.depthMax.toLocaleString('en-US')}m`)).join('');
 }
 
 function getKillStreakMultiplier(streak) {
@@ -3924,7 +4040,7 @@ function updateHUD() {
     // breach and its repair lockout ran with nothing on screen saying so.
     if (DOM.hull) {
         DOM.hull.textContent = state.rebuilding ? 'REPAIRING'
-            : state.dsvBreached ? (state.rovPendingTimer ? 'ROV INBOUND' : 'BREACHED')
+            : state.dsvBreached ? (state.rovPendingAt !== null ? 'ROV INBOUND' : 'BREACHED')
             : state.hullHP + '/' + CONFIG.maxHullIntegrity;
         DOM.hull.classList.toggle('hull-critical',
             state.dsvBreached || state.rebuilding || state.hullHP <= 3);
@@ -3995,18 +4111,21 @@ function dispatchROV(redispatch) {
     const delaySec = rovLockoutSec();
     showStatus(redispatch ? `ROV RELAUNCH — ETA ${delaySec}s` : `HULL BREACH — ROV ETA ${delaySec}s`, "impact");
 
-    if (state.rovPendingTimer) clearTimeout(state.rovPendingTimer);
-    state.rovPendingTimer = setTimeout(() => {
-        state.rovPendingTimer = null;
-        startROV();
-    }, delaySec * 1000);
+    state.rovPendingAt = state.playMs + delaySec * 1000;
     updateHUD();
+}
+
+// Launch the pending ROV once its ETA has run out on the play clock (see update()).
+function updatePendingROV() {
+    if (state.rovPendingAt === null || state.playMs < state.rovPendingAt) return;
+    state.rovPendingAt = null;
+    startROV();
 }
 
 // One place both the game-over and the quit-mid-dive paths call, so a pending repair can never
 // outlive the dive that scheduled it and fire startROV() over the main menu.
 function clearPendingROV() {
-    if (state.rovPendingTimer) { clearTimeout(state.rovPendingTimer); state.rovPendingTimer = null; }
+    state.rovPendingAt = null;
 }
 
 function startROV() {
@@ -4186,7 +4305,7 @@ function latchCreature(creature, target) {
         altCommand: specs.altCommand || null,
         challenge: specs.challenge,
         unitID: specs.unitID,
-        latchTime: Date.now(),
+        latchTime: state.playMs,   // play clock
         animPhase: Math.random() * Math.PI * 2,
         pulsePhase: 0,
         // Keep the live creature object so it can be released back into the swim
@@ -4267,8 +4386,8 @@ function updateLatchedCreatures(dt) {
         if (lc.isSuitLatch) continue;
 
         // Periodic damage (hose latches only)
-        if (Date.now() - lc.latchTime > CONFIG.latchDamageInterval) {
-            lc.latchTime = Date.now();
+        if (state.playMs - lc.latchTime > CONFIG.latchDamageInterval) {
+            lc.latchTime = state.playMs;
             if (lc.target && lc.target.hp > 0) {
                 lc.target.hp -= CONFIG.latchDamageAmount;
                 if (lc.target.hp <= 0) {
@@ -4330,8 +4449,8 @@ function latchCreatureToSuit(creature) {
         altCommand: specs.altCommand || null,
         challenge: specs.challenge,
         unitID: specs.unitID,
-        latchTime: Date.now(),
-        deadline: Date.now() + DIVER_WINDOW,   // single nerve-racking survival window
+        latchTime: state.playMs,
+        deadline: state.playMs + DIVER_WINDOW,   // single nerve-racking survival window (play clock)
         windowMs: DIVER_WINDOW,
         animPhase: Math.random() * Math.PI * 2,
         pulsePhase: 0,
@@ -4358,7 +4477,7 @@ function updateSuitLatchedCreatures(dt) {
 
     // Single survival window (Andrew's reframing — replaces the cumulative 5-block
     // suit drain). The most-urgent latch drives the countdown UI.
-    const now = Date.now();
+    const now = state.playMs;
     let mostUrgent = null, minRemain = Infinity;
     for (const lc of suitLatches) {
         lc.pulsePhase += dt * 5;  // faster pulse for urgency
@@ -8776,6 +8895,11 @@ function gameLoop(ts) {
 function update(dt) {
     if (!state.running) return;
 
+    // The play clock. The grab window, hose-latch damage and the ROV ETA are measured on
+    // this, never on Date.now()/setTimeout, so all three stand still whenever the game does
+    // (pause menu, the automatic pause on leaving fullscreen, a hidden tab).
+    state.playMs += dt * 1000;
+
     // Kill cam takes priority
     if (state.killCamActive) {
         updateKillCam(dt);
@@ -8784,6 +8908,7 @@ function update(dt) {
 
     try {
         updateGameSonarSweep(dt);
+        updatePendingROV();
         if (state.rov) updateROV(dt);
         updatePace(dt);
         maintainCreatures(dt);
@@ -11641,7 +11766,7 @@ function toggleFullscreen() {
 function startGame(holodeck = false) {
     requestGameFullscreen();   // dive runs fullscreen (avoids the accidental-F11 / Esc dance)
     if (state._holodeckMenuShownAt && Date.now() - state._holodeckMenuShownAt < 400) return;
-    if (state.rovPendingTimer) { clearTimeout(state.rovPendingTimer); state.rovPendingTimer = null; }
+    clearPendingROV();
     clearTimeout(state.timers.gameOverDelay);
     // Clear any pending HUD timeouts before state.timers is replaced below, so a quick
     // restart can't let the prior dive's callbacks fire against the fresh run's HUD.
@@ -11672,7 +11797,7 @@ function startGame(holodeck = false) {
         zonesRewarded: new Set([firstTierKey]),   // the start zone pays no DEEPER! bonus
         deepestZone: firstTierKey,
         creatures: [], projectiles: [], brokenProjectiles: [], explosions: [], statusFlashes: [],
-        rov: null, rovDestroyCount: 0,
+        rov: null, rovDestroyCount: 0, playMs: 0,
         beamActive: false, gameOverPending: false, _gameEnded: false,
         backspaces: 0, cleanHits: 0,
         environmentalParticles: [], marineSnow: [], ambientFish: [],
@@ -11812,13 +11937,6 @@ function gameOver(reason) {
     if (titleEl) titleEl.textContent = death.title;
     if (subEl) subEl.textContent = death.sub;
 
-    let existingScores = [];
-    try {
-        const raw = localStorage.getItem('aquanaut-scores');
-        existingScores = raw ? JSON.parse(raw).slice(0, 10) : [];
-    } catch { /* empty */ }
-    const isTop10 = existingScores.length < 10 || state.score > (existingScores[existingScores.length - 1]?.score || 0);
-
     const stats = document.getElementById('final-stats');
     if (stats) {
         const deepKey = (state.deepestZone && TIERS[state.deepestZone]) ? state.deepestZone : state.tier;
@@ -11861,11 +11979,9 @@ function gameOver(reason) {
     if (DOM.input) DOM.input.blur();
     DOM.gameOverOverlay.classList.add('game-over-bg');
     DOM.gameOverOverlay.classList.remove('hidden');
-    // Default-highlight NEW DIVE so the menu opens with one option selected.
+    // Top-10 score → name entry first; otherwise straight to the menu with NEW DIVE selected.
     // rAF lets the overlay become visible first (selection skips hidden buttons).
-    if (state.selectDefaultMenuButton) {
-        requestAnimationFrame(() => state.selectDefaultMenuButton('restart-btn'));
-    }
+    if (state.beginNameEntry) requestAnimationFrame(() => state.beginNameEntry());
     // (Game-over soundscape already started above via AudioManager.playScene('gameOver').)
 }
 
