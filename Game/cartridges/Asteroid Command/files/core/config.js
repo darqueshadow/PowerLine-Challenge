@@ -143,7 +143,8 @@ const RANKING = {
 
 // ============================================
 // MENUS — mute, attract mode, high score board, Trainer
-// Cartridge menu standard: the main menu is BEGIN MISSION + TRAINER only.
+// Main menu: BEGIN MISSION + TRAINER + HIGH SCORES, the same as The Aquanaut
+// (Andrew, 2026-12-29). Keep the two cartridges' options in step.
 // ============================================
 
 const MENU = {

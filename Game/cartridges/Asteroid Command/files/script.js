@@ -594,6 +594,14 @@ function init() {
         closeSubPage('trainer-page', trainerBgLayer, 'trainer-menu-bg');
     });
 
+    document.getElementById('highscores-btn')?.addEventListener('click', () => {
+        renderBoard(document.getElementById('highscores-list'), null);
+        openSubPage('highscores-page', trainerBgLayer, 'trainer-menu-bg');
+    });
+    document.getElementById('highscores-back-btn')?.addEventListener('click', () => {
+        closeSubPage('highscores-page', trainerBgLayer, 'trainer-menu-bg');
+    });
+
     // DRILL: pick one item. Labels come from commands.csv (its phrasings).
     function renderDrillList() {
         if (!drillListEl) return;
@@ -639,11 +647,14 @@ function init() {
 
         let container = null;
         if (startOverlay && !startOverlay.classList.contains('hidden')) {
-            // Check which page is visible: main menu, Trainer or Drill list
+            // Check which page is visible: main menu, High Scores, Trainer or Drill list
             const startContent = document.getElementById('start-content');
             const trainerPage = document.getElementById('trainer-page');
             const drillPage = document.getElementById('drill-page');
-            if (trainerPage && !trainerPage.classList.contains('hidden')) {
+            const highscoresPage = document.getElementById('highscores-page');
+            if (highscoresPage && !highscoresPage.classList.contains('hidden')) {
+                container = highscoresPage;
+            } else if (trainerPage && !trainerPage.classList.contains('hidden')) {
                 container = trainerPage;
             } else if (drillPage && !drillPage.classList.contains('hidden')) {
                 container = drillPage;

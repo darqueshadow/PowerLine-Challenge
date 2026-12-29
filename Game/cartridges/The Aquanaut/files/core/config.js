@@ -747,6 +747,46 @@ const MUSIC = {
     volume: 0.5                                         // default music level (0–1)
 };
 
+// ============================================
+// MENUS — mute, attract mode, high score board, Trainer
+// The same menu as Asteroid Command (Andrew, 2026-12-29): BEGIN DESCENT + TRAINER +
+// HIGH SCORES. Keep the two cartridges' options in step.
+// ============================================
+const MENU = {
+    // One mute key (music + sound effects together). Works on the title screen, in menus
+    // and in the pause menu; never during play. Saved under muteStorageKey.
+    muteKey: 'm',
+    muteStorageKey: 'aquanaut-muted',
+
+    // The title screen sits idle for titleIdleMs, then shows the high score board, then a
+    // how-to card, then returns to the title and repeats. Any key goes back to the title.
+    attract: { titleIdleMs: 10000, boardMs: 8000, howtoMs: 8000 },
+    howtoStages: ['NTF', 'ENR', 'PTC', 'DPT'],   // the example calls on the how-to card
+
+    // High score board: entries shown (and needed to qualify), call sign length.
+    boardSize: 10,
+    callSignMax: 10,
+    scoresStorageKey: 'aquanaut-scores',
+
+    // Trainer → DRILL: the items on offer, one per drill. All but COM are stage_ids from
+    // call_lifecycle.csv; COM is the hailing buoys. TOC includes its follow-up, AVA.
+    drillItems: ['NTF', 'ENR', 'ARR', 'PTC', 'DPT', 'ARD', 'TOC', 'COM'],
+    drillShowCommandMs: 2000,         // on a miss the correct command is shown this long
+    drillMostMissedShown: 5,          // rows on the end-of-drill summary card
+    drillBuoyGapMs: 1500,             // COM drill: pause before the next buoy
+    // TOC drill: how long a unit stays white before it turns blue (40-120 s in a real dive),
+    // and the most on screen. Spacing comes from the pace step.
+    drillToc: { offloadMinMs: 2500, offloadMaxMs: 6000, maxOnScreen: 4 },
+
+    // Trainer → HINTS (off until the player turns it on). Drills only: the command shows
+    // while the left mouse button is held on a creature or buoy. Anything whose hint was
+    // shown counts as a miss. revealHitPad widens the hit area on every side.
+    hintsStorageKey: 'aquanaut-drill-hints',
+    revealHitPad: 10,
+    drillTipText: 'CLICK AND HOLD A CREATURE OR BUOY FOR A HINT',
+    drillTipMs: 4000
+};
+
 // ── Dev-gate digest ───────────────────────────────────────────────────────────
 // Salted, iterated FNV-1a. Deliberately synchronous: the cartridge must run from
 // a double-clicked file:// page, where crypto.subtle cannot be relied on.

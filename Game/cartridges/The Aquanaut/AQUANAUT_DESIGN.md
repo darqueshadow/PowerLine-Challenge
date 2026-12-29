@@ -1315,7 +1315,7 @@ re-rolling every frame had pulled the real gap toward the minimum.
   Never put them back on `Date.now()` / `setTimeout`.
 - **Latched creatures can be typed off during an ROV repair**; every other command still gets
   STAND BY.
-- **SCORING & DEPTH CHART** is built by `renderScoringPage()` from the live SCORING / TIERS /
+- *(Page removed 2026-12-29, see below.)* **SCORING & DEPTH CHART** is built by `renderScoringPage()` from the live SCORING / TIERS /
   PACE_RULES. Don't write numbers into index.html.
 - **Name entry at game over** for top-10 scores (OASIS # + call sign, Esc skips), as in
   Asteroid Command. The OASIS # is stored under `oasis` and never displayed or pre-filled.
@@ -1330,6 +1330,24 @@ re-rolling every frame had pulled the real gap toward the minimum.
 - Kill-screen art loads from `loadKillScreenArt()` at dive start, not at startup. If a death
   comes first, `killScreenArt()` draws the creature's swimming sprite instead.
 - `kill_screen_POV` is only downloaded when `KILL_SCREEN.maskMode` is `'plate'`.
+
+## Menu matched to Asteroid Command, Trainer, High Scores (2026-12-29, Andrew)
+- **Main menu:** BEGIN DESCENT / TRAINER / HIGH SCORES, the same options as Asteroid Command
+  (which gained its HIGH SCORES button in the same change). Keep the two in step. Settings live in
+  `MENU` in `files/core/config.js`.
+- **Removed:** SCORING & DEPTH CHART, SETTINGS (now the M mute key: title, menus, pause; saved),
+  DIVE LOG (now HIGH SCORES), CHANGE DIVER with its login terminal, POWER DOWN (the hub's Exit Game
+  does it), and LOG DIVE RECORD at game over (a top-10 score asks for a name by itself).
+- **Esc is the only pause key** (P no longer pauses), as the Core Documents ask.
+- **High scores** keep the old save key `aquanaut-scores`, so earlier scores still show. The board is
+  on the HIGH SCORES page, in attract mode (title → board → how-to card) and at game over.
+- **Trainer → DRILL:** NTF, ENR, ARR, PTC, DPT, ARD, TOC (with its AVA), COM (hailing buoys). No game
+  over, score, damage or saving. `state.drill` is set only during a drill. A miss shows the command;
+  END DRILL is in the pause menu and gives a RIGHT / MISSED / MISSED MOST card.
+- In the TOC drill a unit turns blue in seconds instead of 40-120 s (`MENU.drillToc`); in the COM drill a
+  missed buoy leaves no wreck. Real dives are unchanged.
+- **HINTS** (drills only, off by default): hold the mouse on a creature or buoy to see its command.
+  A hinted target counts as a miss.
 
 ## Project Overview
 Deep-sea saturation diver typing defense game. Forked from "Asteroid Command" (EMS dispatcher training game). Same engine: plain HTML/CSS/JS, Canvas, SVG, Web Audio API. No build system.

@@ -1016,6 +1016,9 @@ function getTargetSpecs() {
         if (allowed.length) stage = allowed[Math.floor(Math.random() * allowed.length)];
     }
 
+    // Trainer DRILL: one command only (its item is a stage_id; COM is the buoys)
+    if (state.drill && LIFECYCLE_STAGES[state.drill.item]) stage = state.drill.item;
+
     const spec = generateStageSpec(stage ? { stage } : {});
     if (!spec) return null;
 

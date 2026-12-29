@@ -165,10 +165,10 @@ const AudioManager = {
             // Deliberately routed to the _holo* routine rather than a duplicated _std* copy.
             // This is NOT a mode leak: _holoLcarsButton only uses _track/_gain/_osc, all of
             // which hang off masterGain and carry no holodeck state, so it is mode-agnostic
-            // despite the name. The four call sites (holodeck-btn, exit-holodeck-btn,
-            // update-datasets-btn, quitGame) are the LCARS panel controls the cue was
-            // authored for — sfx-test.html lists it as "Holodeck panel touch" — but three of
-            // them fire while mode is still 'standard', so they were silent no-ops.
+            // despite the name. The call sites (holodeck-btn, exit-holodeck-btn,
+            // update-datasets-btn) are the LCARS panel controls the cue was
+            // authored for — sfx-test.html lists it as "Holodeck panel touch" — but they
+            // fire while mode is still 'standard', so they were silent no-ops.
             // ⚠️ Do not "tidy" this by editing _holoLcarsButton: 'heartbeat' also routes
             // through it in _playHolodeck. Standard mode has its own _stdHeartbeat, so the
             // two heartbeats stay independent.

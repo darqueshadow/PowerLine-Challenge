@@ -21,9 +21,7 @@
 // STATE
 // ============================================
 
-const player = { name: '', oasis: '' };
-
-// Names in the Dive Log are typed by players — never drop them into innerHTML raw.
+// Names on the high score board are typed by players — never drop them into innerHTML raw.
 function escHtml(str) {
     return String(str).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
 }
@@ -440,7 +438,9 @@ const state = {
     sweepAngle: 0,
     _lastSweepAngle: 0,
     // Rebuilding state
-    rebuilding: false
+    rebuilding: false,
+    // Trainer DRILL in progress (null in the real game), see startDrill()
+    drill: null
 };
 
 const DOM = {};
@@ -479,7 +479,7 @@ function initTitleSonarPing() {
     pingAudio.preload = 'auto';
 
     function playSonarPing() {
-        if (!audioUnlocked) return;
+        if (!audioUnlocked || AudioManager._sfxMuted) return;
         pingAudio.currentTime = 0;
         pingAudio.play().catch(() => {});
     }
@@ -718,7 +718,6 @@ function init() {
 
     document.getElementById('start-btn').addEventListener('click', () => startGame(false));
     document.getElementById('restart-btn').addEventListener('click', () => startGame(CONFIG.isHolodeck));
-    document.getElementById('quit-game-btn')?.addEventListener('click', quitGame);
     document.getElementById('fullscreen-toggle')?.addEventListener('click', (e) => {
         e.preventDefault();
         toggleFullscreen();
@@ -752,6 +751,7 @@ function init() {
 
     // Pause menu buttons
     document.getElementById('resume-btn').addEventListener('click', () => resumeGame());
+    document.getElementById('end-drill-btn').addEventListener('click', () => endDrill());
     document.getElementById('restart-pause-btn').addEventListener('click', () => {
         resumeGame();
         startGame(CONFIG.isHolodeck);
@@ -786,18 +786,15 @@ function init() {
     function enterMainMenu() {
         if (titleDismissed) return;
         titleDismissed = true;
+        attractStop();
         window._dismissTitleScreen = null;
         AudioManager.init();
+        applyMute(loadMuted());   // init() may only just have created the master volume
         state._titleDismissedAt = Date.now();
         DOM.startOverlay.removeEventListener('click', dismissTitleScreen);
 
-        // Credential login removed — no forced callsign / dive-cert entry.
-        // Assign a default diver identity (used only for leaderboard scores) and
-        // go straight to the main menu. A name can still be set via "Change Diver".
-        if (!player.name) {
-            player.name = 'DIVER';
-            player.oasis = '';
-        }
+        // Nobody signs in before playing: the OASIS # and call sign are asked for only
+        // when a score makes the board (game over).
         showMainMenu();
     }
 
@@ -851,174 +848,109 @@ function init() {
     DOM.startOverlay.addEventListener('click', dismissTitleScreen);
 
     // ============================================
-    // CAT LOGIN TERMINAL (Dive Computer)
+    // ATTRACT MODE — title idle → high score board → how-to card → title
+    // Timings: MENU.attract in core/config.js. Any key (or click) on the board or the
+    // card goes back to the title screen; it never starts a dive.
     // ============================================
+    const startContentEl = document.getElementById('start-content');
+    const attractBoardEl = document.getElementById('attract-board');
+    const attractHowtoEl = document.getElementById('attract-howto');
+    const attract = { phase: 'title', timer: null };
 
-    const catOverlay = document.getElementById('cat-login-overlay');
-    const catOutput = document.getElementById('cat-output');
-    const catInput = document.getElementById('cat-input');
-    const catPrompt = document.getElementById('cat-prompt');
-    const catLeaderboard = document.getElementById('cat-leaderboard');
-    let catStep = 'name';
-
-    function showCATLogin() {
-        catOverlay.classList.remove('hidden');
-        catOutput.textContent = '';
-        catStep = 'name';
-        catInput.value = '';
-        catInput.type = 'text';
-        catAppend('DEEP OCEAN OPERATIONS');
-        catAppend('SATURATION DIVE SYSTEM v1.0');
-        catAppend('');
-        catAppend('READY.');
-        catAppend('');
-        catPrompt.textContent = 'ENTER DIVER CALLSIGN: ';
-        setTimeout(() => catInput.focus(), 0);
-        renderLeaderboard();
-        catLeaderboard.classList.remove('hidden');
+    // Only while the title screen itself is up: not the menu, not the Holodeck menu,
+    // and never under a password prompt.
+    function attractAllowed() {
+        return !titleDismissed && !titlePrompt.classList.contains('hidden')
+            && !state.devPromptActive && !state.holodeckPromptActive;
     }
-
-    catOverlay.addEventListener('click', () => {
-        if (!catOverlay.classList.contains('hidden')) catInput.focus();
+    function attractSchedule(ms, fn) {
+        clearTimeout(attract.timer);
+        attract.timer = setTimeout(fn, ms);
+    }
+    function attractShow(phase) {
+        attract.phase = phase;
+        startContentEl.classList.toggle('attract-on', phase !== 'title');
+        attractBoardEl.classList.toggle('hidden', phase !== 'board');
+        attractHowtoEl.classList.toggle('hidden', phase !== 'howto');
+    }
+    function attractToTitle() {
+        if (titleDismissed) return;
+        attractShow('title');
+        attractSchedule(MENU.attract.titleIdleMs, attractBoard);
+    }
+    function attractBoard() {
+        if (!attractAllowed()) { attractToTitle(); return; }
+        renderBoard(document.getElementById('attract-board-list'), null);
+        attractShow('board');
+        attractSchedule(MENU.attract.boardMs, attractHowto);
+    }
+    function attractHowto() {
+        if (!attractAllowed()) { attractToTitle(); return; }
+        attractHowtoEl.innerHTML = renderAttractHowto();
+        attractShow('howto');
+        attractSchedule(MENU.attract.howtoMs, attractToTitle);
+    }
+    function attractStop() {
+        clearTimeout(attract.timer);
+        attractShow('title');
+    }
+    // Capture phase, so it runs before the title's own handlers: on the board or the
+    // card a key returns to the title instead of opening the menu.
+    function attractIntercept(e) {
+        if (attract.phase === 'title' || !attractAllowed()) return;
+        if (e.type === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey
+            || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        if (e.type === 'keydown' && isMuteKey(e)) { toggleMute(); return; }
+        attractToTitle();
+    }
+    state.attractStop = attractStop;   // for enterHolodeckMenu(), outside this closure
+    window.addEventListener('keydown', attractIntercept, true);
+    window.addEventListener('click', attractIntercept, true);
+    // Idle means idle: moving the mouse on the title screen restarts the wait
+    window.addEventListener('mousemove', () => {
+        if (!titleDismissed && attract.phase === 'title') attractSchedule(MENU.attract.titleIdleMs, attractBoard);
     });
-
-    function catAppend(text) {
-        catOutput.textContent += text + '\n';
-        const screen = document.getElementById('cat-screen');
-        if (screen) screen.scrollTop = screen.scrollHeight;
-    }
-
-    catInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            const val = catInput.value.trim();
-            if (!val) return;
-
-            if (catStep === 'name') {
-                player.name = val.toUpperCase();
-                catAppend('ENTER DIVER CALLSIGN: ' + player.name);
-                catAppend('');
-                catPrompt.textContent = 'DIVE CERT #: ';
-                catInput.value = '';
-                catStep = 'oasis';
-            } else if (catStep === 'oasis') {
-                player.oasis = val;
-                catAppend('DIVE CERT #: ' + val);
-                catAppend('');
-                catAppend('WELCOME, ' + player.name + '.');
-                catAppend('LOADING DIVE COMPUTER...');
-                catInput.value = '';
-                catStep = 'done';
-                setTimeout(() => {
-                    catOverlay.classList.add('hidden');
-                    showMainMenu();
-                }, 1200);
-            }
-        }
-    });
-
-    // ============================================
-    // LEADERBOARD (localStorage)
-    // ============================================
-
-    function getScores() {
-        try {
-            const raw = localStorage.getItem('aquanaut-scores');
-            return raw ? JSON.parse(raw) : [];
-        } catch { return []; }
-    }
-
-    function saveScore(name, oasis, score, tier) {
-        const scores = getScores();
-        scores.push({
-            name: name,
-            oasis: oasis,
-            score: score,
-            tier: tier,
-            date: new Date().toISOString().split('T')[0]
-        });
-        scores.sort((a, b) => b.score - a.score);
-        if (scores.length > 100) scores.length = 100;
-        localStorage.setItem('aquanaut-scores', JSON.stringify(scores));
-        return scores;
-    }
-
-    function getTop10() {
-        return getScores().slice(0, 10);
-    }
-
-    function renderLeaderboard() {
-        const list = document.getElementById('cat-lb-list');
-        if (!list) return;
-        const top10 = getTop10();
-        if (top10.length === 0) {
-            list.innerHTML = '<div class="cat-lb-empty">NO DIVE RECORDS</div>';
-            return;
-        }
-        let html = '<div class="cat-lb-row header">' +
-            '<span class="cat-lb-rank">#</span>' +
-            '<span class="cat-lb-name">DIVER</span>' +
-            '<span class="cat-lb-score">SCORE</span>' +
-            '<span class="cat-lb-tier">DEPTH</span></div>';
-        top10.forEach((s, i) => {
-            html += '<div class="cat-lb-row">' +
-                '<span class="cat-lb-rank">' + (i + 1) + '</span>' +
-                '<span class="cat-lb-name">' + escHtml(s.name || 'UNKNOWN') + '</span>' +
-                '<span class="cat-lb-score">' + (s.score || 0).toLocaleString() + '</span>' +
-                '<span class="cat-lb-tier">' + (s.tier || '') + '</span></div>';
-        });
-        list.innerHTML = html;
-    }
-
-    // Dive Log records the DEEPEST zone reached this dive (depth never decreases, but
-    // the holodeck override can move you around, so it is tracked explicitly).
-    function recordDive(name, oasis) {
-        const deepKey = (state.deepestZone && TIERS[state.deepestZone]) ? state.deepestZone : state.tier;
-        saveScore(name, oasis, state.score, TIERS[deepKey] ? TIERS[deepKey].label : deepKey.toUpperCase());
-        const statusEl = document.getElementById('score-submit-status');
-        if (statusEl) {
-            statusEl.textContent = 'DIVE RECORDED: ' + state.score.toLocaleString();
-            statusEl.className = 'dataset-status success';
-        }
-        document.getElementById('submit-score-btn').disabled = true;   // one record per dive
-    }
+    attractToTitle();
+    applyMute(loadMuted());
 
     // ── Name entry at game over (same as Asteroid Command's) ──
-    // Shown only when the score makes the top 10. The OASIS # is saved with the score and
+    // Shown only when the score makes the board. The OASIS # is saved with the score and
     // never displayed, so neither field is ever pre-filled.
     const nameEntry  = document.getElementById('name-entry');
     const entryOasis = document.getElementById('entry-oasis');
     const entryCall  = document.getElementById('entry-callsign');
     const entryError = document.getElementById('name-entry-error');
+    const gameOverBoard = document.getElementById('game-over-board');
+    entryCall.maxLength = MENU.callSignMax;
     const gameOverButtons = document.getElementById('game-over-buttons');
-
-    function scoreMakesTop10(score) {
-        if (!(score > 0)) return false;
-        const top = getTop10();
-        return top.length < 10 || score > (top[top.length - 1].score || 0);
-    }
 
     function openNameEntry() {
         entryOasis.value = '';
         entryCall.value = '';
         entryError.textContent = '';
         nameEntry.classList.remove('hidden');
+        gameOverBoard.classList.add('hidden');
         gameOverButtons.classList.add('hidden');
         setTimeout(() => entryOasis.focus(), 0);
     }
 
-    function closeNameEntry() {
+    // Entry done or skipped: the board, with the new row (if any) flashing.
+    function closeNameEntry(newId) {
         nameEntry.classList.add('hidden');
         entryOasis.blur();
         entryCall.blur();
+        renderBoard(gameOverBoard, newId);
+        gameOverBoard.classList.remove('hidden');
         gameOverButtons.classList.remove('hidden');
         selectDefaultMenuButton('restart-btn');
     }
 
     // Called by gameOver() once its overlay is up.
     state.beginNameEntry = () => {
-        if (scoreMakesTop10(state.score)) openNameEntry();
-        else closeNameEntry();
+        if (scoreMakesBoard(state.score)) openNameEntry();
+        else closeNameEntry(null);
     };
 
     function entryKeys(e) {
@@ -1026,7 +958,7 @@ function init() {
         e.preventDefault();
         e.stopPropagation();
         if (e.repeat) return;   // a held Enter must not run through both fields
-        if (e.key === 'Escape') { closeNameEntry(); return; }   // skip: nothing is saved
+        if (e.key === 'Escape') { closeNameEntry(null); return; }   // skip: nothing is saved
         const oasis = entryOasis.value.trim();
         if (!oasis) {
             entryError.textContent = 'OASIS # REQUIRED';
@@ -1035,23 +967,14 @@ function init() {
         }
         entryError.textContent = '';
         if (e.target === entryOasis) { entryCall.focus(); return; }
-        recordDive(entryCall.value.trim() || 'DIVER', oasis);
-        closeNameEntry();
+        // The board records the DEEPEST zone reached this dive (depth never decreases, but
+        // the holodeck override can move you around, so it is tracked explicitly).
+        const deepKey = (state.deepestZone && TIERS[state.deepestZone]) ? state.deepestZone : state.tier;
+        closeNameEntry(saveScore(entryCall.value.trim() || 'DIVER', oasis, state.score,
+            TIERS[deepKey] ? TIERS[deepKey].label : deepKey.toUpperCase()));
     }
     entryOasis.addEventListener('keydown', entryKeys);
     entryCall.addEventListener('keydown', entryKeys);
-
-    // Submit Score button
-    document.getElementById('submit-score-btn').addEventListener('click', () => {
-        const statusEl = document.getElementById('score-submit-status');
-        // A top-10 score whose name entry was skipped gets asked again, not saved as "DIVER"
-        if (scoreMakesTop10(state.score)) { openNameEntry(); return; }
-        if (!player.name) {
-            if (statusEl) { statusEl.textContent = 'NO DIVER LOGGED IN'; statusEl.className = 'dataset-status error'; }
-            return;
-        }
-        recordDive(player.name, player.oasis);
-    });
 
     document.getElementById('main-menu-btn').addEventListener('click', () => {
         DOM.gameOverOverlay.classList.add('hidden');
@@ -1065,118 +988,107 @@ function init() {
         selectDefaultMenuButton('start-btn');
     });
 
-    // Main menu submenu navigation
-    const scoringBgLayer = document.getElementById('scoring-bg-layer');
-    document.getElementById('scoring-btn').addEventListener('click', () => {
-        renderScoringPage();
-        document.getElementById('start-content').classList.add('hidden');
-        document.getElementById('scoring-page').classList.remove('hidden');
-        DOM.startOverlay.classList.remove('main-menu-bg');
-        DOM.startOverlay.classList.add('scoring-menu-bg');
-        scoringBgLayer.classList.remove('hidden');
-    });
-    document.getElementById('back-to-menu-btn').addEventListener('click', () => {
-        document.getElementById('scoring-page').classList.add('hidden');
-        document.getElementById('start-content').classList.remove('hidden');
-        DOM.startOverlay.classList.remove('scoring-menu-bg');
-        DOM.startOverlay.classList.add('main-menu-bg');
-        scoringBgLayer.classList.add('hidden');
-    });
-
-    // Settings submenu
-    const settingsBgLayer = document.getElementById('settings-bg-layer');
-    let musicEnabled = true;
-    let sfxEnabled = true;
-    const musicToggleBtn = document.getElementById('music-toggle-btn');
-    const sfxToggleBtn = document.getElementById('sfx-toggle-btn');
-
-    document.getElementById('settings-btn').addEventListener('click', () => {
-        document.getElementById('start-content').classList.add('hidden');
-        document.getElementById('settings-page').classList.remove('hidden');
-        DOM.startOverlay.classList.remove('main-menu-bg');
-        DOM.startOverlay.classList.add('settings-menu-bg');
-        settingsBgLayer.classList.remove('hidden');
-    });
-    document.getElementById('settings-back-btn').addEventListener('click', () => {
-        document.getElementById('settings-page').classList.add('hidden');
-        document.getElementById('start-content').classList.remove('hidden');
-        DOM.startOverlay.classList.remove('settings-menu-bg');
-        DOM.startOverlay.classList.add('main-menu-bg');
-        settingsBgLayer.classList.add('hidden');
-    });
-
-    musicToggleBtn.addEventListener('click', () => {
-        musicEnabled = !musicEnabled;
-        musicToggleBtn.textContent = musicEnabled ? 'ON' : 'OFF';
-        musicToggleBtn.classList.toggle('on', musicEnabled);
-        musicToggleBtn.classList.toggle('off', !musicEnabled);
-        const musicLevel = musicEnabled ? MUSIC.volume : 0;
-        if (AudioManager._musicEl) AudioManager._musicEl.volume = musicLevel;
-        if (AudioManager._bedEl) AudioManager._bedEl.volume = musicLevel;
-        AudioManager._musicMuted = !musicEnabled;
-        AudioManager.refreshSceneVolume();   // the menu/game-over soundscape follows the MUSIC toggle
-    });
-
-    sfxToggleBtn.addEventListener('click', () => {
-        sfxEnabled = !sfxEnabled;
-        sfxToggleBtn.textContent = sfxEnabled ? 'ON' : 'OFF';
-        sfxToggleBtn.classList.toggle('on', sfxEnabled);
-        sfxToggleBtn.classList.toggle('off', !sfxEnabled);
-        AudioManager._sfxMuted = !sfxEnabled;
-        if (sfxEnabled) {
-            if (AudioManager.masterGain) AudioManager.masterGain.gain.value = 0.35;
-            if (state.running) { try { AudioManager.startAmbient(); } catch (e) {} }  // resume pressure bed
-        } else {
-            if (AudioManager.masterGain) AudioManager.masterGain.gain.value = 0;
-            try { AudioManager.stopAmbient(); } catch (e) {}
-        }
-    });
-
-    // High Scores submenu
-    const highscoresBgLayer = document.getElementById('highscores-bg-layer');
-
-    function renderHighScoresPage() {
-        const list = document.getElementById('highscores-list');
-        if (!list) return;
-        const top10 = getTop10();
-        if (top10.length === 0) {
-            list.innerHTML = '<div class="hs-empty">NO DIVE RECORDS</div>';
-            return;
-        }
-        let html = '<div class="hs-row header">' +
-            '<span class="hs-rank">#</span>' +
-            '<span class="hs-name">DIVER</span></div>';
-        top10.forEach((s, i) => {
-            html += '<div class="hs-row">' +
-                '<span class="hs-rank">' + (i + 1) + '</span>' +
-                '<span class="hs-name">' + escHtml(s.name || 'UNKNOWN') + '</span></div>';
-        });
-        list.innerHTML = html;
+    // ── Submenu pages: HIGH SCORES, TRAINER, DRILL ──
+    const submenuBgLayer = document.getElementById('submenu-bg-layer');
+    const MENU_PAGES = ['start-content', 'highscores-page', 'trainer-page', 'drill-page'];
+    function showMenuPage(pageId, preferId) {
+        MENU_PAGES.forEach(id => document.getElementById(id).classList.toggle('hidden', id !== pageId));
+        const main = pageId === 'start-content';
+        DOM.startOverlay.classList.toggle('main-menu-bg', main);
+        DOM.startOverlay.classList.toggle('submenu-bg', !main);
+        submenuBgLayer.classList.toggle('hidden', main);
+        selectDefaultMenuButton(preferId);
     }
 
     document.getElementById('highscores-btn').addEventListener('click', () => {
-        renderHighScoresPage();
-        document.getElementById('start-content').classList.add('hidden');
-        document.getElementById('highscores-page').classList.remove('hidden');
-        DOM.startOverlay.classList.remove('main-menu-bg');
-        DOM.startOverlay.classList.add('highscores-menu-bg');
-        highscoresBgLayer.classList.remove('hidden');
+        renderBoard(document.getElementById('highscores-list'), null);
+        showMenuPage('highscores-page');
     });
-    document.getElementById('highscores-back-btn').addEventListener('click', () => {
-        document.getElementById('highscores-page').classList.add('hidden');
-        document.getElementById('start-content').classList.remove('hidden');
-        DOM.startOverlay.classList.remove('highscores-menu-bg');
-        DOM.startOverlay.classList.add('main-menu-bg');
-        highscoresBgLayer.classList.add('hidden');
+    document.getElementById('highscores-back-btn').addEventListener('click', () => showMenuPage('start-content', 'highscores-btn'));
+    document.getElementById('trainer-btn').addEventListener('click', () => showMenuPage('trainer-page'));
+    document.getElementById('trainer-back-btn').addEventListener('click', () => showMenuPage('start-content', 'trainer-btn'));
+
+    // HINTS: ON/OFF, saved. Read by the hold handlers and updateHintHold(), drills only.
+    const hintsBtn = document.getElementById('hints-btn');
+    function showHintsSetting() {
+        hintsBtn.textContent = drillHintsOn ? 'HINTS: ON' : 'HINTS: OFF';
+        hintsBtn.setAttribute('aria-pressed', drillHintsOn ? 'true' : 'false');
+    }
+    hintsBtn.addEventListener('click', () => {
+        drillHintsOn = !drillHintsOn;
+        try { localStorage.setItem(MENU.hintsStorageKey, drillHintsOn ? '1' : '0'); } catch (e) { /* private mode */ }
+        showHintsSetting();
+    });
+    showHintsSetting();
+
+    // DRILL: pick one command. The small print is the calls that ask for it, from
+    // challenge_phrases.csv.
+    const drillListEl = document.getElementById('drill-list');
+    function renderDrillList() {
+        drillListEl.innerHTML = MENU.drillItems.map(item => {
+            let hint = 'hailing buoys (F3)';
+            if (item !== 'COM') {
+                const ph = [...new Set((CHALLENGE_PHRASES[item] || []).map(p =>
+                    p.phrase.replace(/\{hospitals\}/g, '(hospital)').replace(/\{inc_numbers\}/g, '(incident #)')))];
+                hint = ph.slice(0, 3).join(' / ') + (ph.length > 3 ? ' \u2026' : '');
+            }
+            return `<button type="button" class="drill-item-btn" data-item="${item}">` +
+                   `${item}<span class="drill-item-hint">${escHtml(hint)}</span></button>`;
+        }).join('');
+    }
+    document.getElementById('drill-btn').addEventListener('click', () => {
+        renderDrillList();
+        showMenuPage('drill-page');
+    });
+    document.getElementById('drill-back-btn').addEventListener('click', () => showMenuPage('trainer-page', 'drill-btn'));
+    drillListEl.addEventListener('click', e => {
+        const btn = e.target.closest('.drill-item-btn');
+        if (!btn) return;
+        showMenuPage('start-content');
+        startDrill(btn.dataset.item);
     });
 
-    // Change diver
-    document.getElementById('change-player-btn').addEventListener('click', () => {
-        normalMenuBtns.classList.add('hidden');
-        player.name = '';
-        player.oasis = '';
-        showCATLogin();
+    // Drill summary card
+    document.getElementById('drill-done-btn').addEventListener('click', () => {
+        document.getElementById('drill-summary-overlay').classList.add('hidden');
+        DOM.startOverlay.classList.remove('hidden');
+        startMenuMusic();
+        showMenuPage('trainer-page');
     });
+    document.getElementById('drill-again-btn').addEventListener('click', () => {
+        document.getElementById('drill-summary-overlay').classList.add('hidden');
+        startDrill(lastDrillItem);
+    });
+
+    // Trainer HINTS (drills only): while the left button is held the pointer is tracked;
+    // each frame updateHintHold() shows the hint of whatever creature or buoy is under it.
+    // Pointer capture keeps the moves and the release coming even outside the canvas, and
+    // focus goes back to the command box on release.
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+    function trackHintPointer(e) {
+        const rect = DOM.canvas.getBoundingClientRect();
+        hintHold = {
+            clientX: e.clientX, clientY: e.clientY,
+            x: (e.clientX - rect.left) / canvasScaleX,
+            y: (e.clientY - rect.top) / canvasScaleY
+        };
+    }
+    canvasWrapper.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || !state.running || state.paused || !state.drill || !drillHintsOn) return;
+        e.preventDefault();
+        try { canvasWrapper.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
+        trackHintPointer(e);
+    });
+    canvasWrapper.addEventListener('pointermove', e => { if (hintHold) trackHintPointer(e); });
+    function endHintHold() {
+        if (!hintHold) return;
+        clearHintHold();
+        if (state.running && !state.devPromptActive) DOM.input.focus();
+    }
+    canvasWrapper.addEventListener('lostpointercapture', endHintHold);
+    window.addEventListener('pointerup', endHintHold);
+    window.addEventListener('pointercancel', endHintHold);
+    window.addEventListener('blur', endHintHold);
 
     // ============================================
     // MENU KEYBOARD NAVIGATION
@@ -1188,26 +1100,17 @@ function init() {
         const startOverlay = document.getElementById('start-overlay');
         const gameOverOverlay = document.getElementById('game-over-overlay');
         const pauseOverlay = document.getElementById('pause-overlay');
+        const drillSummary = document.getElementById('drill-summary-overlay');
 
         let container = null;
         if (startOverlay && !startOverlay.classList.contains('hidden')) {
-            const startContent = document.getElementById('start-content');
-            const scoringPage = document.getElementById('scoring-page');
-            const settingsPage = document.getElementById('settings-page');
-            const highscoresPage = document.getElementById('highscores-page');
-            if (scoringPage && !scoringPage.classList.contains('hidden')) {
-                container = scoringPage;
-            } else if (settingsPage && !settingsPage.classList.contains('hidden')) {
-                container = settingsPage;
-            } else if (highscoresPage && !highscoresPage.classList.contains('hidden')) {
-                container = highscoresPage;
-            } else if (startContent && !startContent.classList.contains('hidden')) {
-                container = startContent;
-            }
+            container = MENU_PAGES.map(id => document.getElementById(id)).find(p => !p.classList.contains('hidden')) || null;
         } else if (gameOverOverlay && !gameOverOverlay.classList.contains('hidden')) {
             container = gameOverOverlay;
         } else if (pauseOverlay && !pauseOverlay.classList.contains('hidden')) {
             container = pauseOverlay;
+        } else if (drillSummary && !drillSummary.classList.contains('hidden')) {
+            container = drillSummary;
         }
 
         if (!container) return [];
@@ -1254,6 +1157,15 @@ function init() {
     });
 
     document.addEventListener('keydown', e => {
+        // Mute: title screen, menus and pause only. Never during play, where every key
+        // types into the command box, and never inside a text field.
+        if (isMuteKey(e) && !(e.target && e.target.tagName === 'INPUT')
+            && !(state.running && !state.paused)) {
+            e.preventDefault();
+            toggleMute();
+            return;
+        }
+
         // During a dive, kill every function key except F3 (hailing-buoy copy) and
         // F12 (command-input reset). F1/F2/F4–F11 do nothing — no browser help,
         // no accidental F11 fullscreen toggle, etc. Out of gameplay they pass through.
@@ -1346,13 +1258,6 @@ function init() {
         // Game controls
         if (state.running && !state.paused) {
             if (e.key === 'Escape') { hideAutocomplete(); pauseGame(); return; }
-            // P also pauses (so you never need Esc, which the browser reserves for exiting
-            // fullscreen). Gated to when you're NOT typing in the command box, since the
-            // letter P appears in commands (DPT / PTC).
-            if ((e.key === 'p' || e.key === 'P') && e.target !== DOM.input) {
-                e.preventDefault(); hideAutocomplete(); pauseGame(); return;
-            }
-
             // Autocomplete navigation
             if (autocompleteVisible) {
                 if (e.key === 'ArrowDown') { e.preventDefault(); navigateAutocomplete(1); return; }
@@ -1388,7 +1293,7 @@ function init() {
             if (e.key === 'Backspace') { state.backspaces++; }
         }
 
-        if (state.paused && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { resumeGame(); return; }
+        if (state.paused && e.key === 'Escape') { resumeGame(); return; }
 
         // Dev mode (Ctrl+Shift+B)
         if (e.ctrlKey && e.shiftKey && (e.key === 'B' || e.key === 'b')) {
@@ -1709,7 +1614,6 @@ function applyHullDamage(amount, type) {
 }
 
 // Score cost of the Nth hose severed in a row without a clear in between: 0, -100, -200 …
-// Shared with the SCORING & DEPTH CHART page.
 function hoseLossPenalty(count) {
     return count <= 1 ? 0 : Math.max(SCORING.penaltyCap, (count - 1) * -100);
 }
@@ -2341,6 +2245,7 @@ function spawnCreature() {
 // (game_difficulty_progression.csv); falls back to TOC_GATE (40–120 s). Re-rolled per flip,
 // so direct White→Blue ≈ one delay, White→Pink→Blue ≈ two.
 function tocOffloadDelay() {
+    if (state.drill) return MENU.drillToc.offloadMinMs + Math.random() * (MENU.drillToc.offloadMaxMs - MENU.drillToc.offloadMinMs);
     const td = TIERS[state.tier] || {};
     const lo = (td.tocOffloadMin != null) ? td.tocOffloadMin : TOC_GATE.minMs;
     const hi = (td.tocOffloadMax != null) ? td.tocOffloadMax : TOC_GATE.maxMs;
@@ -2479,7 +2384,8 @@ function spawnTocCreature() {
     // (TOC_ACTIVATION_ZONES). Surface (bubblehopper) commits at the edges — Q4-1/Q4-8
     // 70%, Q4-2/Q4-7 30% — and the allowed columns shift toward the centre (Q4-4/Q4-5)
     // as the dive deepens. Enforced in advanceTocGates.
-    const activateZones = pickTocActivationZones();
+    // A drill skips the rule: the unit goes live as soon as its short wait is over.
+    const activateZones = state.drill ? null : pickTocActivationZones();
 
     AudioManager.play('spawn');
 
@@ -2552,6 +2458,7 @@ function advanceTocGates(dt) {
 
         // ── Offload colour axis (the only TOC axis) ──
         if (c.gate.hittable && c.gate.hittable[c.gateState]) continue;  // already Blue/live
+        if (state.drill && c._tocEntering) continue;   // drill: the short wait starts once it is on screen
         c._gateTimer -= dt * 1000;
 
         // Cosmetic Pink intermediate once past the half-way point (via-Pink units only).
@@ -2640,8 +2547,11 @@ function maintainTocUnits(dt) {
     const aq = getAquanaut();
     if (!aq || aq.destroyed || aq.hp <= 0) return;
     const tierData = TIERS[state.tier] || {};
-    const activeMin = tierData.tocActiveMin || 0;
-    const activeMax = tierData.tocActiveMax || 0;
+    // In the TOC drill the units ARE the targets, so their number and spacing follow the
+    // pace step like any other creature's.
+    const paceRow = state.drill ? getPaceRow(getPaceStep()) : null;
+    const activeMin = paceRow ? 1 : (tierData.tocActiveMin || 0);
+    const activeMax = paceRow ? Math.min(MENU.drillToc.maxOnScreen, paceRow.maxOnScreen) : (tierData.tocActiveMax || 0);
     if (activeMax <= 0) return;
 
     const tocCount = state.creatures.filter(c => c.isToc).length;
@@ -2659,8 +2569,9 @@ function maintainTocUnits(dt) {
     // the real gap toward tocSpawnMin (same fix as maintainCreatures, 2026-11-14). Cleared
     // on a zone change too (applyPaceStep), so the new zone's TOC range applies at once.
     if (state.timers.nextTocSpawnMs == null) {
-        state.timers.nextTocSpawnMs = (tierData.tocSpawnMin || 8000) +
-            Math.random() * ((tierData.tocSpawnMax || 12000) - (tierData.tocSpawnMin || 8000));
+        const lo = paceRow ? paceRow.spawnMin : (tierData.tocSpawnMin || 8000);
+        const hi = paceRow ? paceRow.spawnMax : (tierData.tocSpawnMax || 12000);
+        state.timers.nextTocSpawnMs = lo + Math.random() * (hi - lo);
     }
     if (state.timers.tocSpawnTimer >= state.timers.nextTocSpawnMs) {
         spawnTocCreature();
@@ -2697,6 +2608,7 @@ let buoyImg = null, buoyReady = false;
 })();
 
 function rollBuoyInterval() {
+    if (state.drill) return MENU.drillBuoyGapMs;
     return HAILING_BUOY.spawnMinMs +
         Math.random() * Math.max(0, HAILING_BUOY.spawnMaxMs - HAILING_BUOY.spawnMinMs);
 }
@@ -2767,7 +2679,8 @@ function updateHailingBuoy(dt) {
     if (b.answered) {
         b.flash = Math.max(0, b.flash - dt * 2.2);
         b.y -= HAILING_BUOY.riseSpeed * dt;
-        if (b.y < -HAILING_BUOY.spriteSize.h * 1.5) {
+        // A drill doesn't wait for the climb: the next buoy follows once the flash is over.
+        if (b.y < -HAILING_BUOY.spriteSize.h * 1.5 || (state.drill && b.flash <= 0)) {
             state.hailingBuoy = null;
             state.timers.buoyTimer = 0;
             state.buoyInterval = rollBuoyInterval();
@@ -2787,6 +2700,14 @@ function updateHailingBuoy(dt) {
 }
 
 function crushHailingBuoy(b) {
+    if (state.drill) {                   // a miss, but no wreck: the next buoy must come
+        drillMissBuoy(b);
+        state.hailingBuoy = null;
+        state.timers.buoyTimer = 0;
+        state.buoyInterval = rollBuoyInterval();
+        AudioManager.play('targetImpact');
+        return;
+    }
     b.y = COORD_SYSTEM.height - HAILING_BUOY.spriteSize.h * 0.35;
     state.buoyWreck = {
         x: b.x, y: b.y,
@@ -2809,6 +2730,7 @@ function crushHailingBuoy(b) {
 // Deliberately NOT gated on state.rebuilding — the buoy keeps arriving during a DSV repair.
 function maintainHailingBuoy(dt) {
     if (typeof HAILING_BUOY === 'undefined' || !HAILING_BUOY.enabled) return;
+    if (state.drill && state.drill.item !== 'COM') return;   // command drills: no buoys
     if (state.buoyWreck) {
         updateBuoyBubbles(state.buoyWreck, dt);
         if (state.buoyWreck.crushT < 1) state.buoyWreck.crushT = Math.min(1, state.buoyWreck.crushT + dt * 3);
@@ -2828,8 +2750,11 @@ function maintainHailingBuoy(dt) {
 function maintainCreatures(dt) {
     if (state.rebuilding) return;
 
+    if (state.drill && state.drill.item === 'COM') return;   // buoys only
+
     advanceTocGates(dt);  // TOC gate timing (offload colour: White → Pink → Blue)
-    maintainTocUnits(dt); // TOC monitor spawn cadence + despawn
+    if (!state.drill || state.drill.item === 'TOC') maintainTocUnits(dt); // TOC monitor spawn cadence + despawn
+    if (state.drill && state.drill.item === 'TOC') return;                // TOC units only
 
     if (state.timers.spawnTimer === undefined) {
         state.timers.spawnTimer = state.spawnInterval;
@@ -3360,6 +3285,7 @@ function handleCommand(value) {
             DOM.blockCursor.style.left = (inputRect.left - boxRect.left) + 'px';
         }
         state.backspaces = 0;
+        if (state.drill && state.drill.item !== 'COM') { handleDrillCommand(rawTrim.toUpperCase()); return; }
         if (!state.rebuilding && !state.killCamActive) handleHailingBuoy(rawTrim);
         return;
     }
@@ -3376,6 +3302,8 @@ function handleCommand(value) {
 
     const bs = state.backspaces;
     state.backspaces = 0;
+
+    if (state.drill) { handleDrillCommand(input); return; }
 
     // Check for latched creature commands first (supports altCommand). This runs BEFORE the
     // repair lockout: a grab during a repair must stay survivable, so a creature on the diver
@@ -3538,10 +3466,12 @@ function handleHailingBuoy(raw) {
 
     if (!b || b.answered) { showStatus('NO TRANSMISSION', 'miss'); return; }
     if (unit.toUpperCase() !== String(b.unitID).toUpperCase()) {
+        if (state.drill) { drillMissBuoy(b); return; }     // drill: shows the answer; the buoy keeps falling
         showStatus('CHECK UNIT NUMBER', 'miss'); return;   // buoy keeps falling — retry, no cost
     }
     const hay = comment.toLowerCase();
     const complete = comment && b.keywords.every(k => hay.includes(k.toLowerCase()));
+    if (!complete && state.drill) { drillMissBuoy(b); return; }
     if (!complete) { showStatus('COMMENT INCOMPLETE', 'miss'); return; }   // retry, no cost
 
     // Copied. Streak advances FIRST, then scores it — so the first copy pays bonusBase x1,
@@ -3549,7 +3479,8 @@ function handleHailingBuoy(raw) {
     state.buoyStreak++;
     const pts = HAILING_BUOY.bonusBase * state.buoyStreak;
     applyScore(pts);
-    showStatus(`COM LOGGED +${pts}` + (state.buoyStreak > 1 ? ` (x${state.buoyStreak})` : ''), 'bonus');
+    if (state.drill) drillSettle(b, drillBuoyLabel(b));
+    else showStatus(`COM LOGGED +${pts}` + (state.buoyStreak > 1 ? ` (x${state.buoyStreak})` : ''), 'bonus');
     AudioManager.play('bonusLogged');   // bright confirm ding
     b.answered = true;
     b.flash = 1;
@@ -3652,42 +3583,6 @@ function calcScore(creature, backspaces) {
     return { total, notes, isPerfect, streakMult, baseHit };
 }
 
-// SCORING & DEPTH CHART page. Every number is read from the live SCORING / TIERS /
-// PACE_RULES when the page opens, so a CSV or config change shows up here by itself.
-function renderScoringPage() {
-    const signed = n => (n > 0 ? '+' : '') + n.toLocaleString('en-US');
-    const pct = m => Math.round(m * 100) + '% of Base Hit';
-    const row = (cls, label, value) =>
-        `<div class="${cls}"><span>${escHtml(label)}</span><span>${escHtml(value)}</span></div>`;
-    const zones = ZONE_ORDER.map(k => TIERS[k]).filter(Boolean);
-    const milestones = SCORING.streakMilestones;
-    const hoseLosses = Object.keys(HOSE_TYPES).map((_, i) => signed(hoseLossPenalty(i + 1)));
-
-    const scoreRows = document.getElementById('scoring-rows');
-    if (scoreRows) scoreRows.innerHTML = [
-        ['', 'Base Hit (by depth):', zones.map(z => z.baseHit.toLocaleString('en-US')).join(' / ')],
-        ['', 'Clean Pulse (0 BS):', '+' + pct(SCORING.perfectMult)],
-        ['', 'Deep Intercept:', '+' + pct(SCORING.earlyMult)],
-        ['', `Reflex Save (<${SCORING.speedDemonTime / 1000}s):`, '+' + pct(SCORING.speedDemonMult)],
-        ['penalty', 'Finger Slip (1-2 BS):', '-' + pct(SCORING.keyDustMult)],
-        ['penalty', 'Signal Garble (3-4 BS):', '-' + pct(SCORING.signalNoiseMult)],
-        ['penalty', 'Pressure Fog (5-6 BS):', 'Flat ' + SCORING.commsDriftFlat],
-        ['penalty', 'Nitrogen Narcosis (7+ BS):', 'Flat ' + SCORING.staticJamFlat],
-        ['penalty', 'Misfire:', 'Flat ' + Math.max(SCORING.maxPenalty, SCORING.missPenalty)],
-        ['penalty', 'Hoses Lost in a Row:', hoseLosses.join(' / ')],
-        ['bonus', `Clean Streak (${milestones.map(m => m.threshold).join(' / ')}):`,
-            milestones.map(m => signed(m.bonus)).join(' / ') + ' (flat)']
-    ].map(([kind, label, value]) => row(kind ? 'score-row ' + kind : 'score-row', label, value)).join('');
-
-    const zoneRows = document.getElementById('tier-rows');
-    if (zoneRows) zoneRows.innerHTML =
-        '<p class="tier-note">Depth is earned by pace, not points. Clear creatures fast enough, or go ' +
-        `${PACE_RULES.pressureSec} seconds without being hit, and the pace goes up a step. Keep clearing fast at ` +
-        "a zone's top pace to go deeper. A hit drops the pace one step, but you never lose depth.</p>" +
-        zones.map(z => row('tier-row', `${z.label} (pace ${z.paceFloor}-${z.paceCeiling}):`,
-            `${z.depthMin.toLocaleString('en-US')} - ${z.depthMax.toLocaleString('en-US')}m`)).join('');
-}
-
 function getKillStreakMultiplier(streak) {
     for (const step of SCORING.killStreakSteps) {
         if (streak >= step.min && streak <= step.max) return step.mult;
@@ -3703,6 +3598,7 @@ function getKillStreakText(streak) {
 }
 
 function applyScore(delta) {
+    if (state.drill) return;            // Trainer DRILL: no score
     state.score = Math.max(0, state.score + delta);
 }
 
@@ -3848,7 +3744,7 @@ function enterZone(zoneKey) {
     noteDeepestZone(zoneKey);
     applyPaceStep(data.paceFloor);
 
-    if (!state.zonesRewarded.has(zoneKey)) {
+    if (!state.drill && !state.zonesRewarded.has(zoneKey)) {
         state.zonesRewarded.add(zoneKey);
         const rankUpBonus = data.baseHit * SCORING.rankUpMult;
         applyScore(rankUpBonus);
@@ -8481,6 +8377,7 @@ function enterHolodeckMenu() {
     DOM.startOverlay.classList.add('holodeck-menu-active');
 
     state._holodeckMenuShownAt = Date.now();
+    if (state.attractStop) state.attractStop();
 
     requestAnimationFrame(() => {
         document.getElementById('holodeck-menu-buttons').classList.remove('hidden');
@@ -8921,6 +8818,7 @@ function update(dt) {
         Helmet.update();
         updateMarineSnow(dt);
         updateAmbientFish(dt);
+        updateHintHold();
     } catch (e) {
         console.error('Update helper failed:', e);
     }
@@ -8976,6 +8874,16 @@ function update(dt) {
             // through without damage (they're cleared only by being typed).
             const tocCanAttack = c.isToc && c.tocIsLive;
             if ((!c.isToc || tocCanAttack) && !c._attacked && distToTarget <= impactDist) {
+                if (state.drill) {
+                    // Trainer DRILL: getting through is a miss. Nothing is damaged or grabbed;
+                    // one already answered is left for its pulse to reach.
+                    if (c._struck) continue;
+                    paceOnImpact();
+                    drillMissTarget(c);
+                    if (c.isToc) removeCreatureAt(i);
+                    else beginFlee(c);
+                    continue;
+                }
                 // Creature reached target → pace down one step (never below the zone Floor)
                 paceOnImpact();
                 if (c.target.type === 'aquanaut') {
@@ -9074,6 +8982,7 @@ function update(dt) {
                         if (cn.colorUnitNext) target.colorUnitNext = cn.colorUnitNext;  // AVA flash on the final zap
                         target._chainPhase2 = true;
                         target.chainNext = null;
+                        target.revealed = false;  // a Trainer hint covered step 1 only
                         target._struck = false;   // re-open the target so the phase-2 follow-up command can match
                         // Update the DOM overlay text
                         if (target._sonarTextContent) target._sonarTextContent.textContent = cn.challenge;
@@ -9958,6 +9867,7 @@ function drawBuoyBubble(ctx, cx, anchorY, b) {
     // The buoy FALLS, so the panel rides BELOW it. Above the buoy it would sit off-screen for
     // the whole first stretch of the descent — which is exactly where the read matters most.
     const boxY = anchorY + 12;
+    b.bubbleRect = { x: boxX, y: boxY, w: boxW, h: boxH };   // Trainer HINTS hit area
     // Panel
     ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 10);
     ctx.fillStyle = 'rgba(2,12,8,0.9)';
@@ -11271,6 +11181,7 @@ function pauseGame() {
     if (!state.running || state.paused) return;
     state.paused = true;
     state.running = false;
+    clearHintHold();            // a hint never survives the pause menu
     if (DOM.input) DOM.input.blur();
     try { AudioManager.stopAmbient(); } catch (e) {}
     scatterPawPrints();
@@ -11682,8 +11593,7 @@ function playDiveEntry(onComplete) {
 // ── Fullscreen ──
 // Run the dive in the browser's own fullscreen so an accidental F11 (and the Esc that
 // exits it) stops mattering. Requested on dive start (within the start-button click, a
-// valid user gesture) and toggleable from the HUD button. Pause has a P alias too, since
-// the browser reserves Esc for exiting fullscreen.
+// valid user gesture) and toggleable from the HUD button. 
 // Keyboard Lock (Chromium): while fullscreen, capture Esc so a single press reaches our
 // keydown handler (→ pause) instead of dropping the dive out of fullscreen. The browser
 // still lets the player HOLD Esc to force-exit as a safety hatch, and the lock auto-releases
@@ -11715,44 +11625,6 @@ function requestGameFullscreen() {
     } catch (e) {}
 }
 
-// Quit the game entirely. Browsers only allow window.close() to shut a window
-// the script itself opened, so this is best-effort: try to close, and if we're
-// still here a moment later (close was blocked), drop to a "powered down"
-// sign-off screen the player can close manually or click to restart.
-function quitGame() {
-    try { AudioManager.play('lcarsButton'); } catch (e) {}
-    // Drop out of fullscreen on power-down (mirrors toggleFullscreen's exit path).
-    try {
-        if (document.fullscreenElement) {
-            state._intentionalFsExit = true;   // deliberate exit — don't auto-pause on it
-            unlockEscapeKey();
-            if (document.exitFullscreen) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
-        }
-    } catch (e) {}
-    // 2026-12-21 (Andrew): inside the CAT hub's play overlay a frame cannot close the window,
-    // so POWER DOWN asks the hub to leave instead (`cat:exit`, the same way out as its Exit Game
-    // button): in a browser that closes the window back to Nerva Beacon, in Fang Rock the Arcade.
-    if (window.parent !== window) {
-        try { window.parent.postMessage({ type: 'cat:exit' }, '*'); return; } catch (e) {}
-    }
-    try { window.close(); } catch (e) {}
-    setTimeout(showPoweredDownScreen, 200);
-}
-
-function showPoweredDownScreen() {
-    if (document.getElementById('powered-down-overlay')) return;
-    // Halt the game/audio so nothing keeps running behind the sign-off.
-    try { state.running = false; state.paused = false; } catch (e) {}
-    try { AudioManager.stopMusic && AudioManager.stopMusic(); } catch (e) {}
-    const ov = document.createElement('div');
-    ov.id = 'powered-down-overlay';
-    ov.innerHTML =
-        '<div class="pd-text">SYSTEM POWERED DOWN</div>' +
-        '<div class="pd-sub">You may now close this window.</div>' +
-        '<div class="pd-hint">(click anywhere to re-initialize)</div>';
-    ov.addEventListener('click', () => location.reload());
-    document.body.appendChild(ov);
-}
 function toggleFullscreen() {
     try {
         if (document.fullscreenElement) {
@@ -11765,10 +11637,284 @@ function toggleFullscreen() {
     } catch (e) {}
 }
 
-function startGame(holodeck = false) {
+// ============================================
+// MENUS — mute, high score board, how-to card, Trainer DRILL
+// The same menu as Asteroid Command (MENU in core/config.js), in this cartridge's look.
+// ============================================
+
+// ── Mute ──
+function isMuteKey(e) {
+    return !!(e && e.key && !e.ctrlKey && !e.metaKey && !e.altKey
+              && e.key.toLowerCase() === MENU.muteKey);
+}
+function loadMuted() {
+    try { return localStorage.getItem(MENU.muteStorageKey) === '1'; } catch (e) { return false; }
+}
+function applyMute(muted) {
+    AudioManager._musicMuted = muted;
+    AudioManager._sfxMuted = muted;
+    const level = muted ? 0 : MUSIC.volume;
+    if (AudioManager._musicEl) AudioManager._musicEl.volume = level;
+    if (AudioManager._bedEl) AudioManager._bedEl.volume = level;
+    if (AudioManager.masterGain) AudioManager.masterGain.gain.value = muted ? 0 : 0.35;
+    AudioManager.refreshSceneVolume();   // the menu / game-over soundscape
+    const key = MENU.muteKey.toUpperCase();
+    document.querySelectorAll('.mute-hint').forEach(el => {
+        el.textContent = muted ? `${key} \u2014 SOUND ON` : `${key} \u2014 MUTE`;
+        el.classList.toggle('muted', muted);
+    });
+}
+function toggleMute() {
+    const muted = !AudioManager._musicMuted;
+    try { localStorage.setItem(MENU.muteStorageKey, muted ? '1' : '0'); } catch (e) { /* private mode */ }
+    applyMute(muted);
+}
+AudioManager._musicMuted = AudioManager._sfxMuted = loadMuted();   // the boot sounds obey it too
+
+// ── High score board ──
+// Stored sorted, highest first, under MENU.scoresStorageKey (top 100 kept); the board shows
+// the first MENU.boardSize. The OASIS # is stored but never displayed.
+function getScores() {
+    try {
+        const list = JSON.parse(localStorage.getItem(MENU.scoresStorageKey) || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+}
+function boardEntries() { return getScores().slice(0, MENU.boardSize); }
+function scoreMakesBoard(score) {
+    if (!(score > 0)) return false;
+    const top = boardEntries();
+    return top.length < MENU.boardSize || score > (top[top.length - 1].score || 0);
+}
+function saveScore(name, oasis, score, tier) {
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const scores = getScores();
+    scores.push({ id, name, oasis, score, tier, date: new Date().toISOString().split('T')[0] });
+    scores.sort((a, b) => (b.score || 0) - (a.score || 0));
+    if (scores.length > 100) scores.length = 100;
+    try { localStorage.setItem(MENU.scoresStorageKey, JSON.stringify(scores)); } catch (e) { /* private mode */ }
+    return id;
+}
+function renderBoard(el, highlightId) {
+    const rows = boardEntries();
+    if (!rows.length) { el.innerHTML = '<div class="hs-empty">NO SCORES RECORDED</div>'; return; }
+    el.innerHTML =
+        '<div class="hs-row header"><span class="hs-rank">#</span><span class="hs-name">DIVER</span>' +
+        '<span class="hs-score">SCORE</span><span class="hs-tier">DEEPEST ZONE</span></div>' +
+        rows.map((r, i) =>
+            `<div class="hs-row${highlightId && r.id === highlightId ? ' hs-new' : ''}">` +
+            `<span class="hs-rank">${i + 1}</span>` +
+            `<span class="hs-name">${escHtml(r.name || 'UNKNOWN')}</span>` +
+            `<span class="hs-score">${(r.score || 0).toLocaleString()}</span>` +
+            `<span class="hs-tier">${escHtml(r.tier || '')}</span></div>`).join('');
+}
+
+// Attract-mode how-to card. The examples are rolled from the datasets.
+function renderAttractHowto() {
+    const rows = MENU.howtoStages.map(stage => generateStageSpec({ stage })).filter(Boolean).map(s =>
+        `<div class="attract-ex"><span>${escHtml(s.unitID)} &middot; ${escHtml(s.challenge)}</span>` +
+        `<span>&rarr;</span><code>${escHtml(s.command)}</code></div>`).join('');
+    return `<h3>HOW TO PLAY</h3>
+        <p>Every creature carries a call. Type its PowerLine command and press <strong>ENTER</strong>.</p>
+        ${rows}
+        <p class="attract-keys">F12 clears the box &middot; F3 answers a hailing buoy &middot; ESC pauses</p>`;
+}
+
+// ── Trainer HINTS ──
+let lastDrillItem = null;
+// The HINTS toggle (MENU.hintsStorageKey). Off unless saved as '1'.
+let drillHintsOn = (() => {
+    try { return localStorage.getItem(MENU.hintsStorageKey) === '1'; } catch (e) { return false; }
+})();
+// The held pointer, in screen and virtual units, or null (set by the handlers in init()).
+let hintHold = null;
+function clearHintHold() {
+    hintHold = null;
+    document.getElementById('drill-reveal').classList.add('hidden');
+}
+// Each frame: whatever is under the held pointer shows its command, and is marked
+// `revealed` (a miss on the summary) the first time that happens.
+function updateHintHold() {
+    if (!hintHold || !state.drill || !drillHintsOn) return;
+    const { x, y, clientX, clientY } = hintHold;
+    const pad = MENU.revealHitPad;
+    const el = document.getElementById('drill-reveal');
+    let target = null, text = '';
+    if (state.drill.item === 'COM') {
+        const b = state.hailingBuoy;
+        if (b && !b.answered) {
+            const s = HAILING_BUOY.spriteSize, r = b.bubbleRect;
+            const inBox = (bx, by, w, h) => x >= bx - pad && x <= bx + w + pad && y >= by - pad && y <= by + h + pad;
+            if (inBox(b.x - s.w / 2, b.y - s.h / 2, s.w, s.h) || (r && inBox(r.x, r.y, r.w, r.h))) {
+                target = b;
+                text = buoyCommand(b);
+            }
+        }
+    } else {
+        // Topmost first (creatures draw in array order), on the body or on its label
+        for (let i = state.creatures.length - 1; i >= 0 && !target; i--) {
+            const c = state.creatures[i];
+            if (c._attacked || c._struck || !(c._sweepDetected || spriteVisibleBeforeSweep(c))) continue;
+            const reach = c.radius * 2 + pad;
+            let hit = (c.x - x) ** 2 + (c.y - y) ** 2 <= reach * reach;
+            if (!hit && c._sonarTextEl) {
+                const q = c._sonarTextEl.getBoundingClientRect();
+                hit = q.width > 0 && clientX >= q.left - pad && clientX <= q.right + pad
+                    && clientY >= q.top - pad && clientY <= q.bottom + pad;
+            }
+            if (hit) { target = c; text = c.command; }
+        }
+    }
+    el.classList.toggle('hidden', !target);
+    if (!target) return;
+    target.revealed = true;
+    el.textContent = text;
+    // Above the target, or below it near the top edge; always inside the play area
+    const half = el.offsetWidth / 2 + 6;
+    const wrapW = COORD_SYSTEM.width * canvasScaleX;
+    const top = (target.y - 70) * canvasScaleY - el.offsetHeight;
+    el.style.left = Math.max(half, Math.min(wrapW - half, target.x * canvasScaleX)) + 'px';
+    el.style.top = (top < 4 ? (target.y + 70) * canvasScaleY : top) + 'px';
+}
+
+// Start-of-drill tip (HINTS on): shown for MENU.drillTipMs, then fades.
+let drillTipTimer = null;
+function showDrillTip() {
+    const el = document.getElementById('drill-tip');
+    el.textContent = MENU.drillTipText;
+    el.classList.remove('hidden', 'fading');
+    clearTimeout(drillTipTimer);
+    drillTipTimer = setTimeout(() => {
+        el.classList.add('fading');
+        drillTipTimer = setTimeout(hideDrillTip, 800);   // matches the CSS fade
+    }, MENU.drillTipMs);
+}
+function hideDrillTip() {
+    clearTimeout(drillTipTimer);
+    document.getElementById('drill-tip').classList.add('hidden');
+}
+
+// ── Trainer DRILL ──
+// One command (MENU.drillItems) at the real game's adaptive pace: no game over, no score,
+// nothing damaged, nothing saved. A miss shows the correct command.
+function startDrill(item) {
+    lastDrillItem = item;
+    startGame(false, { item, right: 0, missed: 0, misses: {} });
+    if (drillHintsOn) showDrillTip();
+}
+function drillCountMiss(label) {
+    const d = state.drill;
+    d.missed++;
+    d.misses[label] = (d.misses[label] || 0) + 1;
+}
+// What the summary's MISSED MOST list groups by: the call and the command it wants, with
+// the unit and incident numbers (different every time) left out.
+function drillTargetLabel(c) {
+    const words = c.command.split(/\s+/).filter(w => w !== String(c.unitID));
+    if (words[0] === 'NTF') return 'New Call \u2192 NTF';
+    return `${c.challenge.replace(/\s*\[C\d\]$/, '')} \u2192 ${words.join(' ').replace(/,.*$/, '')}`;
+}
+function drillBuoyLabel(b) { return `${b.statement} \u2192 COM`; }
+function buoyCommand(b) { return `COM ${b.unitID} ${b.keywords.join(' ')}`; }
+// Typed right: a RIGHT, unless its hint was looked at.
+function drillSettle(target, label) {
+    if (target.revealed) {
+        drillCountMiss(label);
+        showStatus('HINT SHOWN \u2014 COUNTED AS A MISS', 'miss');
+    } else {
+        state.drill.right++;
+        showStatus('CORRECT', 'hit');
+    }
+    DOM.input.classList.add('success');
+    setTimeout(() => DOM.input.classList.remove('success'), 200);
+}
+function drillMissTarget(c, note) {
+    drillCountMiss(note || drillTargetLabel(c));
+    showDrillHint(`${c.unitID} \u00b7 ${c.challenge}`, note ? `${note}: ${c.command}` : c.command);
+    showStatus('MISSED', 'miss');
+}
+function drillMissBuoy(b) {
+    drillCountMiss(drillBuoyLabel(b));
+    showDrillHint(`${b.unitID} \u00b7 ${b.statement}`, buoyCommand(b));
+    showStatus('MISSED', 'miss');
+}
+// A wrong command is charged to the target whose unit was typed, else to the one closest
+// to striking.
+function drillMissNearest(input) {
+    DOM.input.classList.add('error');
+    setTimeout(() => DOM.input.classList.remove('error'), 300);
+    if (state.drill.item === 'COM') {
+        const b = state.hailingBuoy;
+        if (b && !b.answered) drillMissBuoy(b);
+        else showStatus('NO TRANSMISSION', 'miss');
+        return;
+    }
+    const open = state.creatures.filter(c => !c._struck && !c._attacked);
+    const live = open.filter(creatureClearable);
+    if (!open.length) { showStatus('NO TARGET', 'miss'); return; }
+    const dist = c => Math.hypot(c.x - c.target.x, c.y - c.target.y);
+    const words = input.split(/\s+/);
+    const pick = open.find(c => words.includes(String(c.unitID).toUpperCase()))
+        || (live.length ? live : open).reduce((a, c) => (dist(c) < dist(a) ? c : a));
+    drillMissTarget(pick, creatureClearable(pick) ? '' : 'WAIT FOR BLUE');
+}
+function handleDrillCommand(input) {
+    if (input === '') return;
+    const wants = c => normalizeCmd(c.command.toUpperCase()) === input
+        || (c.altCommand && normalizeCmd(c.altCommand.toUpperCase()) === input);
+    const match = state.creatures.find(c => creatureClearable(c) && wants(c));
+    if (!match) {
+        // The same command entered twice while its pulse is still on the way is not a miss
+        if (state.creatures.some(c => c._struck && wants(c))) return;
+        drillMissNearest(input);
+        return;
+    }
+    if (!fireProjectile(match)) return;
+    match._struck = true;
+    drillSettle(match, drillTargetLabel(match));
+    updateHUD();
+}
+let drillHintTimer = null;
+function showDrillHint(challenge, command) {
+    document.getElementById('drill-hint-challenge').textContent = challenge;
+    document.getElementById('drill-hint-command').textContent = command;
+    document.getElementById('drill-hint').classList.remove('hidden');
+    clearTimeout(drillHintTimer);
+    drillHintTimer = setTimeout(hideDrillHint, MENU.drillShowCommandMs);
+}
+function hideDrillHint() {
+    clearTimeout(drillHintTimer);
+    document.getElementById('drill-hint').classList.add('hidden');
+}
+// Pause → END DRILL: stop the run and show the summary card.
+function endDrill() {
+    const d = state.drill;
+    state.paused = false;
+    state.running = false;
+    DOM.pauseOverlay.classList.add('hidden');
+    hideDrillHint();
+    hideDrillTip();
+    clearHintHold();
+    AudioManager.stopMusic();
+    try { AudioManager.stopAmbient(); } catch (e) {}
+    state.drill = null;
+    if (!d) return;
+    document.getElementById('drill-summary-item').textContent = `DRILL: ${d.item}`;
+    document.getElementById('drill-summary-counts').innerHTML =
+        `<span class="drill-right">RIGHT ${d.right}</span><span class="drill-missed">MISSED ${d.missed}</span>`;
+    const worst = Object.entries(d.misses).sort((a, b) => b[1] - a[1]).slice(0, MENU.drillMostMissedShown);
+    document.getElementById('drill-summary-missed').innerHTML = worst.length
+        ? '<div class="drill-missed-head">MISSED MOST</div>' + worst.map(([k, n]) =>
+            `<div class="drill-missed-row">${escHtml(k)} &mdash; missed ${n}</div>`).join('')
+        : '<div class="drill-missed-head">NOTHING MISSED</div>';
+    document.getElementById('drill-summary-overlay').classList.remove('hidden');
+    if (state.selectDefaultMenuButton) state.selectDefaultMenuButton('drill-again-btn');
+}
+
+function startGame(holodeck = false, drill = null) {
     requestGameFullscreen();   // dive runs fullscreen (avoids the accidental-F11 / Esc dance)
     if (state._holodeckMenuShownAt && Date.now() - state._holodeckMenuShownAt < 400) return;
-    loadKillScreenArt();   // not needed until someone can die — see loadKillScreenArt()
+    if (!drill) loadKillScreenArt();   // not needed until someone can die — see loadKillScreenArt()
     clearPendingROV();
     clearTimeout(state.timers.gameOverDelay);
     // Clear any pending HUD timeouts before state.timers is replaced below, so a quick
@@ -11817,7 +11963,8 @@ function startGame(holodeck = false) {
         coneAngle: firstTier ? (firstTier.coneAngle || CONFIG.baseConeAngle) : CONFIG.baseConeAngle,
         sweepAngle: 0,
         _lastSweepAngle: 0,
-        rebuilding: false
+        rebuilding: false,
+        drill: drill                 // Trainer DRILL (null in the real game)
     });
     state.usedChallenges.clear();
     cleanupAllSonarOverlays();
@@ -11845,6 +11992,13 @@ function startGame(holodeck = false) {
 
     CONFIG.isHolodeck = holodeck;
 
+    // Pause menu: a drill ends with END DRILL; the real game restarts or quits.
+    document.getElementById('end-drill-btn').classList.toggle('hidden', !drill);
+    document.getElementById('restart-pause-btn').classList.toggle('hidden', !!drill);
+    document.getElementById('quit-btn').classList.toggle('hidden', !!drill);
+    document.getElementById('game-over-board').classList.add('hidden');
+    hideDrillHint();
+
     initHoses();
     clearHolodeck();
     hideBeta();
@@ -11867,6 +12021,11 @@ function startGame(holodeck = false) {
         triggerHolodeck(CONFIG.isBeta);
         if (CONFIG.isBeta) showBeta();
         _beginGameplay(holodeck);
+    } else if (drill) {
+        // Straight into the water: a drill is started over and over
+        DOM.input.value = '';
+        showStatus(`DRILL \u2014 ${drill.item}`, 'bonus');
+        _beginGameplay(false);
     } else {
         // Scene 3 — fixed dive-launch sequence (hiss → airlock → air ejection →
         // bubbling drop-in), timed to run alongside the dive-entry animation.
@@ -11975,10 +12134,6 @@ function gameOver(reason) {
         return;
     }
 
-    const submitBtn = document.getElementById('submit-score-btn');
-    const submitStatus = document.getElementById('score-submit-status');
-    if (submitBtn) submitBtn.disabled = false;
-    if (submitStatus) { submitStatus.textContent = ''; submitStatus.className = 'dataset-status'; }
     if (DOM.input) DOM.input.blur();
     DOM.gameOverOverlay.classList.add('game-over-bg');
     DOM.gameOverOverlay.classList.remove('hidden');

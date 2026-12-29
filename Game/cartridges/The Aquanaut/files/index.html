@@ -78,6 +78,8 @@
                     <canvas id="game-canvas"></canvas>
                     <svg id="tether-layer"></svg>
                     <div id="simulation-status"></div>
+                    <!-- Trainer HINTS: the command of the creature or buoy being held -->
+                    <div id="drill-reveal" class="hidden"></div>
 
                     <!-- Helmet interior shell — constructed (SVG/CSS) overlay, NOT an
                          AI image. Armed at key moments only (deep-zone entry, hose
@@ -206,27 +208,31 @@
                     <button id="resume-btn">RESUME DIVE</button>
                     <button id="restart-pause-btn">RESTART DIVE</button>
                     <button id="quit-btn">ABORT TO SURFACE</button>
+                    <button id="end-drill-btn" class="hidden">END DRILL</button>
                 </div>
+                <div class="mute-hint"></div>
             </div>
         </div>
 
-        <!-- CAT Login Terminal (Dive Computer style) -->
-        <div id="cat-login-overlay" class="hidden">
-            <div id="cat-monitor">
-                <div id="cat-bezel">
-                    <div id="cat-header">*** DEEP DIVE OPERATIONS TERMINAL ***</div>
-                    <div id="cat-screen">
-                        <div id="cat-output"></div>
-                        <div id="cat-input-line">
-                            <span id="cat-prompt"></span>
-                            <input type="text" id="cat-input" autocomplete="off" spellcheck="false" maxlength="30">
-                            <span id="cat-cursor">&block;</span>
-                        </div>
-                    </div>
-                    <div id="cat-leaderboard" class="hidden">
-                        <div id="cat-lb-title">═══ TOP 10 DIVE RECORDS ═══</div>
-                        <div id="cat-lb-list"></div>
-                    </div>
+        <!-- Trainer DRILL: the correct command after a miss, ~2 s -->
+        <div id="drill-hint" class="hidden">
+            <div id="drill-hint-challenge"></div>
+            <div id="drill-hint-command"></div>
+        </div>
+
+        <!-- Trainer DRILL with HINTS on: opening tip, fades after MENU.drillTipMs -->
+        <div id="drill-tip" class="hidden"></div>
+
+        <!-- Trainer DRILL summary card (END DRILL) -->
+        <div id="drill-summary-overlay" class="hidden">
+            <div id="drill-summary-content">
+                <h1>DRILL COMPLETE</h1>
+                <p id="drill-summary-item"></p>
+                <div id="drill-summary-counts"></div>
+                <div id="drill-summary-missed"></div>
+                <div class="menu-buttons">
+                    <button id="drill-again-btn">DRILL AGAIN</button>
+                    <button id="drill-done-btn">BACK TO TRAINER</button>
                 </div>
             </div>
         </div>
@@ -241,7 +247,7 @@
         <div id="game-over-overlay" class="hidden">
             <!-- Greyscale flooded-room backdrop sits on its own layer so the
                  menu above it stays full colour (a child filter can't undo an
-                 ancestor's grayscale). Mirrors the scoring/settings bg-layers. -->
+                 ancestor's grayscale). Mirrors the submenu bg-layer. -->
             <div id="game-over-bg-layer"></div>
             <div id="game-over-content">
                 <h1 id="game-over-title">DIVER LOST</h1>
@@ -259,13 +265,12 @@
                         <span class="name-entry-label">CALL SIGN</span>
                         <input type="text" id="entry-callsign" autocomplete="off" spellcheck="false" maxlength="10">
                     </label>
-                    <p class="name-entry-note">Your OASIS # is saved with your score but won't be shown in the Dive Log.</p>
+                    <p class="name-entry-note">Your OASIS # is saved with your score but won't be shown on the board.</p>
                     <p class="name-entry-keys">ENTER &mdash; NEXT / SAVE &nbsp;&middot;&nbsp; ESC &mdash; SKIP (SCORE NOT SAVED)</p>
                     <span id="name-entry-error" class="name-entry-error"></span>
                 </div>
+                <div id="game-over-board" class="score-board hidden"></div>
                 <div id="game-over-buttons">
-                    <button id="submit-score-btn">LOG DIVE RECORD</button>
-                    <span id="score-submit-status" class="dataset-status"></span>
                     <button id="restart-btn">NEW DIVE</button>
                     <button id="main-menu-btn">SURFACE</button>
                 </div>
@@ -283,14 +288,16 @@
 
                 <div id="normal-menu-buttons" class="menu-buttons hidden">
                     <button id="start-btn">BEGIN DESCENT</button>
-                    <button id="scoring-btn">SCORING &amp; DEPTH CHART</button>
-                    <div class="menu-buttons-row">
-                        <button id="settings-btn">SETTINGS</button>
-                        <button id="highscores-btn">DIVE LOG</button>
-                    </div>
-                    <button id="change-player-btn">CHANGE DIVER</button>
-                    <button id="quit-game-btn">POWER DOWN</button>
+                    <button id="trainer-btn">TRAINER</button>
+                    <button id="highscores-btn">HIGH SCORES</button>
                 </div>
+
+                <!-- Attract mode: high score board, then a short how-to card -->
+                <div id="attract-board" class="attract-panel hidden">
+                    <h3>&#x2550;&#x2550;&#x2550; HIGH SCORES &#x2550;&#x2550;&#x2550;</h3>
+                    <div id="attract-board-list" class="score-board"></div>
+                </div>
+                <div id="attract-howto" class="attract-panel hidden"></div>
 
                 <div id="holodeck-menu-buttons" class="menu-buttons hidden">
                     <div class="menu-buttons-row">
@@ -311,65 +318,44 @@
                         <span id="dataset-status" class="dataset-status"></span>
                     </div>
                 </div>
+                <div class="mute-hint title-mute-hint"></div>
                 </div><!-- /title-top -->
             </div>
 
-            <div id="scoring-bg-layer" class="hidden"></div>
-            <!-- Scoring & Depth Chart Submenu -->
-            <div id="scoring-page" class="menu-page hidden">
-                <h1>THE AQUANAUT</h1>
-                <p class="subtitle">SCORING &amp; DEPTH CHART</p>
+            <!-- Submenu pages share one greyscale art layer -->
+            <div id="submenu-bg-layer" class="hidden"></div>
 
-                <div id="scoring-info">
-                    <h3>SCALING DIFFICULTY STAKES</h3>
-                    <div id="scoring-rows"></div>   <!-- filled by renderScoringPage() from the live game data -->
-                </div>
-
-                <div id="tier-info">
-                    <h3>DEPTH PROGRESSION</h3>
-                    <div id="tier-rows"></div>
-                </div>
-
-                <div class="menu-buttons">
-                    <button id="back-to-menu-btn">BACK TO SURFACE</button>
-                </div>
-            </div>
-
-            <!-- Settings Submenu -->
-            <div id="settings-bg-layer" class="hidden"></div>
-            <div id="settings-page" class="menu-page hidden">
-                <h1>THE AQUANAUT</h1>
-                <p class="subtitle">SETTINGS</p>
-
-                <div id="settings-panel">
-                    <div class="settings-row">
-                        <span class="settings-label">MUSIC</span>
-                        <button id="music-toggle-btn" class="toggle-btn on">ON</button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">SFX</span>
-                        <button id="sfx-toggle-btn" class="toggle-btn on">ON</button>
-                    </div>
-                </div>
-
-                <div class="menu-buttons">
-                    <button id="settings-back-btn">BACK TO SURFACE</button>
-                </div>
-            </div>
-
-            <!-- Dive Log (High Scores) Submenu -->
-            <div id="highscores-bg-layer" class="hidden"></div>
             <div id="highscores-page" class="menu-page hidden">
                 <h1>THE AQUANAUT</h1>
-                <p class="subtitle">DIVE LOG</p>
-
-                <div id="highscores-panel">
-                    <h3>═══ TOP 10 DIVE RECORDS ═══</h3>
-                    <div id="highscores-list"></div>
-                </div>
-
+                <p class="subtitle">HIGH SCORES</p>
+                <div class="submenu-panel"><div id="highscores-list" class="score-board"></div></div>
                 <div class="menu-buttons">
-                    <button id="highscores-back-btn">BACK TO SURFACE</button>
+                    <button id="highscores-back-btn">BACK TO MAIN MENU</button>
+                </div>
+            </div>
+
+            <!-- Trainer: DRILL (one command, no game over) and the HINTS toggle -->
+            <div id="trainer-page" class="menu-page hidden">
+                <h1>THE AQUANAUT</h1>
+                <p class="subtitle">TRAINER</p>
+                <div class="submenu-panel">
+                    <p class="trainer-intro">DRILL runs one command at a time with no game over and no score.
+                        With HINTS on, hold the mouse button down on a creature or a buoy to see its command.
+                        A hint counts as a miss.</p>
+                </div>
+                <div class="menu-buttons">
+                    <button id="drill-btn">DRILL</button>
+                    <button id="hints-btn" aria-pressed="false">HINTS: OFF</button>
+                    <button id="trainer-back-btn">BACK TO MAIN MENU</button>
+                </div>
+            </div>
+
+            <div id="drill-page" class="menu-page hidden">
+                <h1>THE AQUANAUT</h1>
+                <p class="subtitle">DRILL &mdash; PICK ONE</p>
+                <div id="drill-list"></div>
+                <div class="menu-buttons">
+                    <button id="drill-back-btn">BACK TO TRAINER</button>
                 </div>
             </div>
         </div>
