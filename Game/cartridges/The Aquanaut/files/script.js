@@ -772,6 +772,8 @@ function init() {
         AudioManager.stopMusic();
         try { AudioManager.stopAmbient(); } catch (e) {}
         clearPendingROV();   // a scheduled repair must not fire startROV() over the menu
+        state.latchedCreatures = [];
+        exitGrappleState();  // quitting mid-grab: the CREATURE ON YOU box and screen shake go too
         startMenuMusic();
         selectDefaultMenuButton('start-btn');
     });
