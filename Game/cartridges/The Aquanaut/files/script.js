@@ -1620,6 +1620,34 @@ function hoseLossPenalty(count) {
     return count <= 1 ? 0 : Math.max(SCORING.penaltyCap, (count - 1) * -100);
 }
 
+// A hose is lost, whether struck or cut by a latched jellyfish: same score cost, same
+// in-a-row count, same broken streak (Andrew, 2027-01-02).
+function severHose(hose) {
+    hose.hp = 0;
+    hose.destroyed = true;
+    hose.destroyedAt = Date.now();
+    createExplosion(hose.x, hose.y, '#ff3366', 30);
+    AudioManager.play('hoseDown');
+    activateHoseFailure(hose);
+
+    state.consecutiveHosesDestroyed++;
+    state.streak = 0;
+    state.perfectStreak = 0;
+    state.perfectMilestonesHit = [];
+    state.comebackCounter = 0;
+    state.comebackAwarded = false;
+
+    const count = state.consecutiveHosesDestroyed;
+    const penalty = hoseLossPenalty(count);
+    if (penalty < 0) applyScore(penalty);
+
+    const labels = ['HOSE SEVERED', 'SYSTEM BREACH', 'CRITICAL FAILURE', 'CASCADE FAILURE'];
+    const label = labels[Math.min(count - 1, labels.length - 1)];
+    const penaltyText = penalty < 0 ? ` ${penalty}` : '';
+    showStatus(`${label}${penaltyText} — ${hose.name}`, "impact");
+    if (penalty < 0) flashScorePenalty();
+}
+
 function damageHose(hose, initiator) {
     if (hose.hp <= 0 && hose.type !== 'aquanaut') return;
 
@@ -1636,30 +1664,7 @@ function damageHose(hose, initiator) {
     flickerDiamond(hose.id);
 
     hose.hp -= 1;
-    if (hose.hp <= 0) {
-        hose.destroyed = true;
-        hose.destroyedAt = Date.now();
-        createExplosion(hose.x, hose.y, '#ff3366', 30);
-        AudioManager.play('hoseDown');
-        activateHoseFailure(hose);
-
-        state.consecutiveHosesDestroyed++;
-        state.streak = 0;
-        state.perfectStreak = 0;
-        state.perfectMilestonesHit = [];
-        state.comebackCounter = 0;
-        state.comebackAwarded = false;
-
-        const count = state.consecutiveHosesDestroyed;
-        const penalty = hoseLossPenalty(count);
-        if (penalty < 0) applyScore(penalty);
-
-        const labels = ['HOSE SEVERED', 'SYSTEM BREACH', 'CRITICAL FAILURE', 'CASCADE FAILURE'];
-        const label = labels[Math.min(count - 1, labels.length - 1)];
-        const penaltyText = penalty < 0 ? ` ${penalty}` : '';
-        showStatus(`${label}${penaltyText} — ${hose.name}`, "impact");
-        if (penalty < 0) flashScorePenalty();
-    }
+    if (hose.hp <= 0) severHose(hose);
 
     updateHUD();
 
@@ -4289,11 +4294,7 @@ function updateLatchedCreatures(dt) {
             if (lc.target && lc.target.hp > 0) {
                 lc.target.hp -= CONFIG.latchDamageAmount;
                 if (lc.target.hp <= 0) {
-                    lc.target.hp = 0;
-                    lc.target.destroyed = true;
-                    createExplosion(lc.target.x, lc.target.y, '#ff3366', 30);
-                    AudioManager.play('hoseDown');
-                    if (lc.target.hoseType) activateHoseFailure(lc.target);
+                    severHose(lc.target);
                     state.latchedCreatures.splice(i, 1);
                     updateHUD();
                     // A latched creature can take the LAST hose — same rule

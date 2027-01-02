@@ -1349,6 +1349,8 @@ re-rolling every frame had pulled the real gap toward the minimum.
 - **HINTS** (drills only, off by default): hold the mouse on a creature or buoy to see its command.
   A hinted target counts as a miss.
 - Quitting mid-grab clears the CREATURE ON YOU box and the screen shake (2026-12-30).
+- A hose cut by a latched jellyfish now goes through `severHose()` like a struck one: same score cost,
+  hoses-lost-in-a-row count and broken streak (2027-01-02).
 
 ## Project Overview
 Deep-sea saturation diver typing defense game. Forked from "Asteroid Command" (EMS dispatcher training game). Same engine: plain HTML/CSS/JS, Canvas, SVG, Web Audio API. No build system.
